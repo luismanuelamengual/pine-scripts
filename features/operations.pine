@@ -1,0 +1,11 @@
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)

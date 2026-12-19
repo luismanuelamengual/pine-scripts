@@ -1,0 +1,80 @@
+//@version=5
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+
+//SL & TP Finder
+riskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
+priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
+shortStopLoss = high + priceDifferential
+shortDifference = math.abs(close - shortStopLoss)
+shortTakeProfit = close - (shortDifference * riskRewardFactor)
+longStopLoss = low - priceDifferential
+longDifference = math.abs(close - longStopLoss)
+longTakeProfit = close + (longDifference * riskRewardFactor)
+
+//Smoothed EMAs
+smmaLen1 = input.int(21, minval=1, title="Smma 1 Length")
+smmaLen2 = input.int(50, minval=1, title="Smma 2 Length")
+smmaLen3 = input.int(100, minval=1, title="Smma 3 Length")
+sma1 = ta.sma(close, smmaLen1)
+sma2 = ta.sma(close, smmaLen2)
+sma3 = ta.sma(close, smmaLen3)
+smma1 = 0.0
+smma1 := na(smma1[1]) ? sma1 : (smma1[1] * (smmaLen1 - 1) + close) / smmaLen1
+smma2 = 0.0
+smma2 := na(smma2[1]) ? sma2 : (smma2[1] * (smmaLen2 - 1) + close) / smmaLen2
+smma3 = 0.0
+smma3 := na(smma3[1]) ? sma3 : (smma3[1] * (smmaLen3 - 1) + close) / smmaLen3
+onUpTrend = smma1 > smma2 and smma2 > smma3
+onDownTrend = smma1 < smma2 and smma2 < smma3
+bgcolor(onUpTrend? color.new(color.green, 95) : na)
+bgcolor(onDownTrend? color.new(color.red, 95) : na)
+plot(smma1, color=color.yellow)
+plot(smma2, color=color.orange)
+plot(smma3, color=color.red)
+
+//William Fractals
+n = input.int(title="Periods", defval=2, minval=2)
+bool upflagDownFrontier = true
+bool upflagUpFrontier0 = true
+bool upflagUpFrontier1 = true
+bool upflagUpFrontier2 = true
+bool upflagUpFrontier3 = true
+bool upflagUpFrontier4 = true
+for i = 1 to n
+    upflagDownFrontier := upflagDownFrontier and (high[n-i] < high[n])
+    upflagUpFrontier0 := upflagUpFrontier0 and (high[n+i] < high[n])
+    upflagUpFrontier1 := upflagUpFrontier1 and (high[n+1] <= high[n] and high[n+i + 1] < high[n])
+    upflagUpFrontier2 := upflagUpFrontier2 and (high[n+1] <= high[n] and high[n+2] <= high[n] and high[n+i + 2] < high[n])
+    upflagUpFrontier3 := upflagUpFrontier3 and (high[n+1] <= high[n] and high[n+2] <= high[n] and high[n+3] <= high[n] and high[n+i + 3] < high[n])
+    upflagUpFrontier4 := upflagUpFrontier4 and (high[n+1] <= high[n] and high[n+2] <= high[n] and high[n+3] <= high[n] and high[n+4] <= high[n] and high[n+i + 4] < high[n])
+flagUpFrontier = upflagUpFrontier0 or upflagUpFrontier1 or upflagUpFrontier2 or upflagUpFrontier3 or upflagUpFrontier4
+upFractal = (upflagDownFrontier and flagUpFrontier)
+bool downflagDownFrontier = true
+bool downflagUpFrontier0 = true
+bool downflagUpFrontier1 = true
+bool downflagUpFrontier2 = true
+bool downflagUpFrontier3 = true
+bool downflagUpFrontier4 = true
+for i = 1 to n
+    downflagDownFrontier := downflagDownFrontier and (low[n-i] > low[n])
+    downflagUpFrontier0 := downflagUpFrontier0 and (low[n+i] > low[n])
+    downflagUpFrontier1 := downflagUpFrontier1 and (low[n+1] >= low[n] and low[n+i + 1] > low[n])
+    downflagUpFrontier2 := downflagUpFrontier2 and (low[n+1] >= low[n] and low[n+2] >= low[n] and low[n+i + 2] > low[n])
+    downflagUpFrontier3 := downflagUpFrontier3 and (low[n+1] >= low[n] and low[n+2] >= low[n] and low[n+3] >= low[n] and low[n+i + 3] > low[n])
+    downflagUpFrontier4 := downflagUpFrontier4 and (low[n+1] >= low[n] and low[n+2] >= low[n] and low[n+3] >= low[n] and low[n+4] >= low[n] and low[n+i + 4] > low[n])
+flagDownFrontier = downflagUpFrontier0 or downflagUpFrontier1 or downflagUpFrontier2 or downflagUpFrontier3 or downflagUpFrontier4
+downFractal = (downflagDownFrontier and flagDownFrontier)
+
+//RSI
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+
+//Strategy
+onBuySignal = onUpTrend and rsi > 50 and downFractal and low[2] > smma1
+onSellSignal = onDownTrend and rsi < 50 and upFractal and high[2] < smma1
+plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.belowbar, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white, offset=-n)
+plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.abovebar, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white, offset=-n)
+

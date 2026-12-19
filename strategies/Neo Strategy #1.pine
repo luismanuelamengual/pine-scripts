@@ -1,0 +1,114 @@
+//@version=5
+strategy(
+    title="Neo Strategy (1 min)", 
+    initial_capital=10000, 
+    overlay=true, 
+    currency=currency.USD,
+    default_qty_type=strategy.percent_of_equity
+    default_qty_value=100,
+    comission_type=strategy.commission.cash_per_contract,
+    comission_value=0.005)
+
+// Ema
+emaLength = input.int(200, minval=1, title="Length", group="Ema Settings")
+emaVisible = input.bool(true, title="Visible", group="Ema Settings")
+ema = ta.ema(close, emaLength)
+emaDescending = close < ema
+emaAscending = close > ema
+plot(ema, title="EMA", color=color.yellow, linewidth=3, offset=0, display=emaVisible ? display.all : display.none)
+
+// SuperTrend
+stPeriod = input(10, "Length", group="SuperTrend Settings")
+stFactor = input.float(3.0, "Factor", step = 0.01, group="SuperTrend Settings")
+stVisible = input.bool(false, title="Visible", group="SuperTrend Settings")
+[st, stDirection] = ta.supertrend(stFactor, stPeriod)
+stDescending = stDirection >= 0
+stAscending = stDirection < 0
+stDisplay = stVisible ? display.all : display.none
+stMiddleTrend = plot((open + close) / 2, display=display.none)
+stUpTrend = plot(stDirection < 0 ? st : na, "Up Trend", color = color.green, style=plot.style_linebr, display=stDisplay)
+stDownTrend = plot(stDirection < 0? na : st, "Down Trend", color = color.red, style=plot.style_linebr, display=stDisplay)
+fill(stMiddleTrend, stUpTrend, color.new(color.green, 90), fillgaps=false, display=stDisplay)
+fill(stMiddleTrend, stDownTrend, color.new(color.red, 90), fillgaps=false, display=stDisplay)
+
+
+// Bollinger Bands 
+bbLength = input.int(20, minval=1)
+bbStdDev = input.float(2.0, minval=0.001, maxval=50, title="StdDev")
+bbBasis = ta.sma(close, bbLength)
+bbDev = bbStdDev * ta.stdev(close, bbLength)
+bbUpper = bbBasis + bbDev
+bbLower = bbBasis - bbDev
+bbUpperLine = plot(bbUpper, "Upper", color=#2962FF, offset = 0)
+bbLowerLine = plot(bbLower, "Lower", color=#2962FF, offset = 0)
+plot(bbBasis, "Basis", color=#FF6D00, offset = 0)
+fill(bbUpperLine, bbLowerLine, title = "Background", color=color.rgb(33, 150, 243, 95))
+
+
+// RSI
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiBBCoeficient = input.float(2.0, minval=0.001, maxval=50, title="BB StdDev", group="RSI Settings")
+rsiOverboughtBoundary = input.int(70, title="Overbought boundary", group="RSI Settings")
+rsiOversoldBoundary = input.int(30, title="Oversold boundary", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiMA = ta.sma(rsi, rsiMaLength)
+rsiStdDev = ta.stdev(rsi, rsiMaLength)
+rsiOverbought = rsi > rsiOverboughtBoundary
+rsiOversold = rsi < rsiOversoldBoundary
+rsiBBUpperBand = rsiMA + rsiStdDev * rsiBBCoeficient
+rsiBBLowerBand = rsiMA - rsiStdDev * rsiBBCoeficient
+
+
+// Strategy execution
+price = close
+useDateFilter = input.bool(true, title="Filter Date Range of Backtest", group="Strategy Settings")
+backtestStartDate = input.time(timestamp("2 Sep 2022"), title="Start Date", group="Strategy Settings")
+backtestEndDate = input.time(timestamp("3 Sep 2022"), title="End Date", group="Strategy Settings")
+stopLossMinPips = input.int(4, title="Stop Loss Min Pips", group="Strategy Settings")
+stopLossMaxPips = input.int(14, title="Stop Loss Max Pips", group="Strategy Settings")
+riskRewardRatio = input.float(2, title="Risk/Reward Ratio", group="Strategy Settings")
+inTradeWindow = not useDateFilter or (time >= backtestStartDate and time < backtestEndDate)
+pipSize = syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+lowestRecentPrice = ta.lowest(low, 60)[1]
+strategyOpen = strategy.position_size != 0
+strategyLong = strategy.position_size > 0 
+strategyShort = strategy.position_size < 0
+var operationPrice = price
+var operationStopLossPrice = operationPrice
+var operationTakeProfitPrice = operationPrice
+operationPriceLine = plot(strategyOpen ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+
+if inTradeWindow
+
+    if strategyOpen
+        if strategyLong
+            if low < operationStopLossPrice or high > operationTakeProfitPrice
+                strategy.close("Enter Long")
+                
+                
+    if not strategyOpen
+        if emaAscending and stDescending and rsiOverbought
+            maxStopLossPrice = price - (pipSize * stopLossMinPips)
+            minStopLossPrice = price - (pipSize * stopLossMaxPips)
+            operationPrice := price
+            operationStopLossPrice := lowestRecentPrice - (pipSize * 3)
+            if (operationStopLossPrice > maxStopLossPrice)
+                operationStopLossPrice := maxStopLossPrice
+            if (operationStopLossPrice < minStopLossPrice)
+                operationStopLossPrice := minStopLossPrice
+            operationTakeProfitPrice := operationPrice + ((operationPrice - operationStopLossPrice) * riskRewardRatio) 
+            strategy.entry("Enter Long", strategy.long)
+            // strategy.exit("Exit Long", from_entry="Enter Long", stop=operationStopLossPrice)
+            // strategy.exit("Exit Long", from_entry="Enter Long", limit=operationTakeProfitPrice) 
+
+
+
+

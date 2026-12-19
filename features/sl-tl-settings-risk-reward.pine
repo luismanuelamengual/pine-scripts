@@ -1,0 +1,8 @@
+riskRewardFactor = input.float(1.5, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
+priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
+shortStopLoss = high + priceDifferential
+shortDifference = math.abs(close - shortStopLoss)
+shortTakeProfit = close - (shortDifference * riskRewardFactor)
+longStopLoss = low - priceDifferential
+longDifference = math.abs(close - longStopLoss)
+longTakeProfit = close + (longDifference * riskRewardFactor)

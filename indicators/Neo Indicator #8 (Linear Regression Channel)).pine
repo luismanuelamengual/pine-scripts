@@ -1,0 +1,116 @@
+//@version=5
+indicator(title="Neo Indicator (5 min, Candles)")
+
+//Time Window
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+
+//Long term ema
+ema = ta.ema(close, 600)
+isOverEma = close > ema
+isUnderEma = close < ema
+
+//Linear Regression Channel
+src = input(defval = close, title = "Source")
+len = input.int(100, title = "Length", minval = 10)
+devlen = input.float(2.0, title = "Deviation", minval = 0.1, step = 0.1)
+extendit = input.bool(true, title = "Extend Lines")
+brokencol = input.color(color.blue, title = "", inline = "brk")
+upcol = input.color(color.lime, title = "Up/Down Trend Colors", inline = "trcols")
+dncol = input.color(color.red, title = "", inline = "trcols")
+widt = input.int(2, title = "Line Width")
+var fibo_ratios = array.new_float(0)
+var colors = array.new_color(2)
+if barstate.isfirst
+    array.unshift(colors, upcol)
+    array.unshift(colors, dncol)
+    array.push(fibo_ratios, 0.236)
+    array.push(fibo_ratios, 0.382)
+    array.push(fibo_ratios, 0.618)
+    array.push(fibo_ratios, 0.786)
+get_channel(src, len)=>
+    mid = math.sum(src, len) / len
+    slope = ta.linreg(src, len, 0) - ta.linreg(src, len, 1)
+    intercept  = mid - slope * math.floor(len / 2) + ((1 - (len % 2)) / 2) * slope
+    endy = intercept  + slope * (len - 1) 
+    dev = 0.0
+    for x = 0 to len - 1
+        dev := dev + math.pow(src[x] - (slope * (len - x) + intercept), 2)
+    dev := math.sqrt(dev/len)
+    [intercept, endy, dev, slope]
+[y1_, y2_, dev, slope] = get_channel(src, len)
+channelupperboundary = y2_ + dev * devlen
+channellowerboundary = y2_ - dev * devlen
+isSlopeUp = slope > 0
+isSlopeDown = slope < 0
+outofchannel = (isSlopeUp and close < channellowerboundary) ? 0 : (isSlopeDown and close > channelupperboundary) ? 2 : -1
+var reglines = array.new_line(3)
+var fibolines = array.new_line(4)
+for x = 0 to 2
+    line.delete(array.get(reglines, x))
+    array.set(reglines, x, line.new(x1 = bar_index - (len - 1), y1 = y1_ + dev * devlen * (x - 1), x2 = bar_index, y2 = y2_ + dev * devlen * (x - 1), color = array.get(colors, math.round(math.max(math.sign(slope), 0))), style =  x % 2 == 1 ? line.style_solid : line.style_dashed, width = widt, extend = extendit ? extend.right : extend.none))
+var label sidelab = label.new(x = bar_index - (len - 1), y = y1_, text = "S",  size = size.large)
+txt = slope > 0 ? slope > slope[1] ? "⇑" : "⇗" : slope < 0 ? slope < slope[1] ? "⇓" : "⇘" : "⇒"
+stl = slope > 0 ? slope > slope[1] ? label.style_label_up : label.style_label_upper_right : slope < 0 ? slope < slope[1] ? label.style_label_down :  label.style_label_lower_right : label.style_label_right
+label.set_style(sidelab, stl)
+label.set_text(sidelab, txt)
+label.set_x(sidelab, bar_index - (len - 1))
+label.set_y(sidelab, slope > 0 ? y1_ - dev * devlen : slope < 0 ? y1_ + dev * devlen : y1_)
+label.set_color(sidelab, slope > 0 ? upcol : slope < 0 ? dncol : color.blue)
+trendisup = math.sign(slope) != math.sign(slope[1]) and slope > 0
+trendisdown = math.sign(slope) != math.sign(slope[1]) and slope < 0
+
+//Rsi
+rsiLength = input.int(7, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiBBCoeficient = input.float(2.0, minval=0.001, maxval=50, title="BB StdDev", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiMa = ta.sma(rsi, rsiMaLength)
+rsiStdDev = ta.stdev(rsi, rsiMaLength)
+rsiBBUpperBand = rsiMa + rsiStdDev * rsiBBCoeficient
+rsiBBLowerBand = rsiMa - rsiStdDev * rsiBBCoeficient
+isRsiBullish = rsi > 50
+isRsiBearish = rsi < 50
+isRsiOverbought = rsi > rsiBBUpperBand
+isRsiOversold = rsi < rsiBBLowerBand
+
+//Buy/Sell Signals
+isBuySignal = onTimeWindow and close > ema and isSlopeUp and close < channellowerboundary
+isSellSignal = onTimeWindow and close < ema and isSlopeDown and close > channelupperboundary
+
+//Plotting
+var color timeframeColor = color.new(color.blue, 90)
+var color buyColor = color.green
+var color sellColor = color.red
+var color longEmaColor = color.yellow
+var color barTriggerColor = color.fuchsia
+bgcolor(onTimeWindow? timeframeColor : na)
+barcolor(isBuySignal or isSellSignal ? barTriggerColor : na)
+plot(ema, color=longEmaColor, linewidth = 2)
+plotshape(isBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=buyColor, textcolor=color.white)
+plotshape(isSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=sellColor, textcolor=color.white)
+
+// Alerts
+if isBuySignal or isSellSignal
+    alert("Alert on " + syminfo.ticker + " !!")
+if isBuySignal
+    alert("Buy " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+if isSellSignal
+    alert("Sell " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+
+// Tips
+var tableBorderColor = color.white
+var tableHeaderColor = color.blue
+var tableValueColor = color.black
+var tableSuccessColor = color.green
+var tableFailureColor = color.red
+var table dataTable = table.new(position.top_right, 5, 2, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+if barstate.islastconfirmedhistory
+    table.cell(dataTable, 0, 0, "Tip 1", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 1, 0, "Enfocarse en el 'PROCESO', no en el 'RESULTADO'", bgcolor=tableValueColor, text_color=color.white, text_halign = text.align_left)
+    table.cell(dataTable, 0, 1, "Tip 2", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 1, 1, "Seguir al pie de la letra las reglas de la estrategia", bgcolor=tableValueColor, text_color=color.white, text_halign = text.align_left)
+

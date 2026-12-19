@@ -1,0 +1,134 @@
+//@version=5
+strategy(title="Neo Strategy (1 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+
+//ADX
+adxlen = input(12, "Smoothing", group="ADX Settings")
+dilen = input(12, "DI Length", group="ADX Settings")
+dirmov(len) =>
+	up = ta.change(high)
+	down = -ta.change(low)
+	plusDM = na(up) ? na : (up > down and up > 0 ? up : 0)
+	minusDM = na(down) ? na : (down > up and down > 0 ? down : 0)
+	truerange = ta.rma(ta.tr, len)
+	plus = fixnan(100 * ta.rma(plusDM, len) / truerange)
+	minus = fixnan(100 * ta.rma(minusDM, len) / truerange)
+	[plus, minus]
+adx(dilen, adxlen) =>
+	[plus, minus] = dirmov(dilen)
+	sum = plus + minus
+	adx = 100 * ta.rma(math.abs(plus - minus) / (sum == 0 ? 1 : sum), adxlen)
+adxValue = adx(dilen, adxlen)
+
+//Keltner Channels
+keltnerLength = input.int(50, "Length", minval=1, group="Keltner Settings")
+keltnerAtrlength = input(10, "ATR Length", group="Keltner Settings")
+keltnerOuterMult = input(3.75, "Outer Multiplier", group="Keltner Settings")
+keltnerInnerMult = input(2.75, "Inner Multiplier", group="Keltner Settings")
+keltnerMovingAverage = ta.ema(close, keltnerLength)
+keltnerRange = ta.atr(keltnerAtrlength)
+keltnerOuterUpper = keltnerMovingAverage + keltnerRange * keltnerOuterMult
+keltnerOuterLower = keltnerMovingAverage - keltnerRange * keltnerOuterMult
+keltnerOuterUpperLine = plot(keltnerOuterUpper, color=#2962FF, title="Outer Keltner Upper")
+keltnerOuterLowerLine = plot(keltnerOuterLower, color=#2962FF, title="Outer Keltner Lower")
+plot(keltnerMovingAverage, color=#2962FF, title="Outer Keltner Basis")
+fill(keltnerOuterUpperLine, keltnerOuterLowerLine, color=color.rgb(33, 150, 243, 95), title="Outer Keltner Background")
+keltnerInnerUpper = keltnerMovingAverage + keltnerRange * keltnerInnerMult
+keltnerInnerLower = keltnerMovingAverage - keltnerRange * keltnerInnerMult
+keltnerInnerUpperLine = plot(keltnerInnerUpper, color=#2962FF, title="Inner Keltner Upper")
+keltnerInnerLowerLine = plot(keltnerInnerLower, color=#2962FF, title="Inner Keltner Lower")
+plot(keltnerMovingAverage, color=#2962FF, title="Inner Keltner Basis")
+fill(keltnerInnerUpperLine, keltnerInnerLowerLine, color=color.rgb(250, 0, 0, 95), title="Inner Keltner Background")
+
+//Strategy
+minAdxValue = input.int(30, "ADX threshold", minval=1, group="Strategy Settings")
+var bool overBought = false
+var bool overSold = false
+wasOverBought = false
+wasOverSold = false
+if ta.crossover(close, keltnerOuterUpper)
+    overBought := true
+if ta.crossunder(close, keltnerInnerUpper)
+    if overBought == true
+        overBought := false
+        wasOverBought := true
+if ta.crossunder(close, keltnerOuterLower)
+    overSold := true
+if ta.crossover(close, keltnerInnerLower)
+    if overSold == true
+        overSold := false
+        wasOverSold := true
+
+onBuySignal = wasOverSold and (adxValue > minAdxValue)
+onSellSignal = wasOverBought and (adxValue > minAdxValue)
+plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+//Notification
+riskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Notification Settings")
+highestRecentPrice = ta.highest(high, 20)
+lowestRecentPrice = ta.lowest(low, 20)
+if onBuySignal
+    price = close
+    stopLossPrice = lowestRecentPrice - (syminfo.mintick * 20)
+    priceDifference = math.abs(price - stopLossPrice) * riskRewardFactor
+    takeProfitPrice = price + priceDifference
+    alert("[" + syminfo.ticker + "] Buy condition detected !! SL: " + str.tostring(stopLossPrice) + ", TP: " + str.tostring(takeProfitPrice))
+else if onSellSignal
+    price = close
+    stopLossPrice = highestRecentPrice + (syminfo.mintick * 20)
+    priceDifference = math.abs(price - stopLossPrice) * riskRewardFactor
+    takeProfitPrice = price - priceDifference
+    alert("[" + syminfo.ticker + "] Sell condition detected !! SL: " + str.tostring(stopLossPrice) + ", TP: " + str.tostring(takeProfitPrice))
+
+
+//Backtesting
+operationRiskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
+operationRiskPercentage = input.int(1, "Risk percentage", step = 1, group="Backtesting Settings")
+tradeWindowStartDateActive = input.bool(true, title="Use Start date", group="Backtesting Settings")
+tradeWindowStartDate = input.time(timestamp("9 Sep 2022 00:00"), title="Start Date", group="Backtesting Settings")
+tradeWindowEndDateActive = input.bool(true, title="Use End date", group="Backtesting Settings")
+tradeWindowEndDate = input.time(timestamp("9 Sep 2022 23:59"), title="End Date", group="Backtesting Settings")
+onTradeWindow = (not tradeWindowStartDateActive or time >= tradeWindowStartDate) and (not tradeWindowEndDateActive or time < tradeWindowEndDate)
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation or onOperation[1] ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+highestRecent = ta.highest(high, 20)
+lowestRecent = ta.lowest(low, 20)
+if onTradeWindow
+    if not onOperation
+        if onBuySignal[1]
+            operationPrice := close
+            operationStopLossPrice := lowestRecent - (syminfo.mintick * 20)
+            operationPriceDifference = math.abs(operationPrice - operationStopLossPrice)
+            operationTakeProfitPrice := operationPrice + (operationPriceDifference * operationRiskRewardFactor)
+            operationQty = math.floor((strategy.equity * (operationRiskPercentage/100)) / operationPriceDifference)
+            strategy.entry("Buy", strategy.long, qty=operationQty)
+            strategy.exit("Buy Exits", "Buy", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+        else if onSellSignal[1]
+            operationPrice := close
+            operationStopLossPrice := highestRecent + (syminfo.mintick * 20)
+            operationPriceDifference = math.abs(operationPrice - operationStopLossPrice)
+            operationTakeProfitPrice := operationPrice - (operationPriceDifference * operationRiskRewardFactor)
+            operationQty = math.floor((strategy.equity * (operationRiskPercentage/100)) / operationPriceDifference)
+            strategy.entry("Sell", strategy.short, qty=operationQty)
+            strategy.exit("Sell Exits", "Sell", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+else
+    if onOperation
+        if onLongOperation
+            strategy.close("Buy", comment="Closed by trade window")
+        else if onShortOperation
+            strategy.close("Sell", comment="Closed by trade window")
+
+
+
+
+
+

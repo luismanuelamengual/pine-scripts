@@ -1,0 +1,51 @@
+//@version=5
+indicator(title="Neo Indicator")
+
+//ShortTerm Emas
+emaLen1 = input.int(21, minval=1, title="Ema 1 Length")
+emaLen2 = input.int(50, minval=1, title="Ema 2 Length")
+emaLen3 = input.int(200, minval=1, title="Ema 3 Length")
+ema1 = ta.ema(close, emaLen1)
+ema2 = ta.ema(close, emaLen2)
+ema3 = ta.ema(close, emaLen3)
+var ascendingColor = color.new(color.green, 90)
+var descendingColor = color.new(color.red, 90)
+ema3Line = plot(ema3, display=display.none)
+ema2Line = plot(ema2, display=display.none)
+ema1Line = plot(ema1, display=display.none)
+fill(ema3Line, ema2Line, ema2 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+fill(ema3Line, ema1Line, ema1 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+isAscendingTrend = ema1 > ema2 and ema2 > ema3
+isDescendingTrend = ema1 < ema2 and ema2 < ema3
+
+//LongTerm Ema (1 hour)
+longEmaLen = input.int(600, minval=1, title="Long Ema Length")
+longEma = ta.ema(close, longEmaLen)
+isAscendingLongTermTrend = close > longEma
+isDescendingLongTermTrend = close < longEma
+plot(longEma, color=color.yellow)
+
+//Candlebar Patterns
+upperWickRange = high - math.max(open, close)
+lowerWickRange = math.min(open, close) - low
+barRange = math.abs(open - close)
+isBullish = close > open
+isBearish = close < open
+isBullishEngulfing = open <= close[1] and open < open[1] and close > open[1]
+isBearishEngulfing = open >= close[1] and open > open[1] and close < open[1]
+isBullishPinbar = isBullish and isBearish[1] and lowerWickRange > upperWickRange and lowerWickRange > barRange[1] and barRange < barRange[1]
+isBearishPinbar = isBearish and isBullish[1] and upperWickRange > lowerWickRange and upperWickRange > barRange[1] and barRange < barRange[1]
+isBullishCandlesPattern = isBearish[3] and isBearish[2] and isBearish[1]  and (isBullishPinbar or isBullishEngulfing) 
+isBearishCandlesPattern = isBullish[3] and isBullish[2] and isBullish[1] and (isBearishPinbar or isBearishEngulfing)
+
+//Signals
+buySignal = isAscendingTrend and isBullishCandlesPattern
+sellSignal = isDescendingTrend and isBearishCandlesPattern
+plotshape(buySignal, style=shape.triangleup, location=location.belowbar, color=color.green, size=size.tiny, title="Candle pattern up" )
+plotshape(sellSignal, style=shape.triangledown, location=location.abovebar, color=color.red, size=size.tiny, title="Candle pattern down")
+
+
+
+
+
+

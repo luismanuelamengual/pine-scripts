@@ -1,0 +1,143 @@
+//@version=5
+indicator(title="Neo Indicator")
+
+//Time Window
+showTimeWindow = input.bool(true, title="Show Time Window", group="Time Window Settings")
+fromHour = input.int(11, "From Hour", group="Time Window Settings")
+toHour = input.int(21, "To Hour", group="Time Window Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+bgcolor(onTimeWindow and showTimeWindow? color.new(color.blue, 90) : na)
+
+//Emas
+showTrend = input.bool(true, title="Show Trend", group="Trend Settings")
+emaLen1 = input.int(8, minval=1, title="Ema 1 Length", group="Trend Settings")
+emaLen2 = input.int(13, minval=1, title="Ema 2 Length", group="Trend Settings")
+emaLen3 = input.int(21, minval=1, title="Ema 3 Length", group="Trend Settings")
+ema1 = ta.ema(close, emaLen1)
+ema2 = ta.ema(close, emaLen2)
+ema3 = ta.ema(close, emaLen3)
+var ascendingColor = color.new(color.green, 90)
+var descendingColor = color.new(color.red, 90)
+ema3Line = plot(showTrend ? ema3 : na, display=display.none)
+ema2Line = plot(ema2, display=display.none)
+ema1Line = plot(ema1, display=display.none)
+fill(ema3Line, ema2Line, ema2 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+fill(ema3Line, ema1Line, ema1 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+onUpTrend = ema1 > ema2 and ema2 > ema3
+onDownTrend = ema1 < ema2 and ema2 < ema3
+
+//Strategy
+maxBarsAfterTrigger = input.int(5, "Max bars after trigger", group="Strategy Settings")
+tradeBufferPips = input.int(3, "Trade buffer pips", group="Strategy Settings")
+minTrendPips = input.int(3, "Min trend pips", group="Strategy Settings")
+riskRewardRatio = input.float(1.5, "Risk/Reward ratio", group="Strategry Settings")
+riskPercentagePerTrade = input.float(1, "Risk percentage per trade", group="Strategy Settings")
+var pipSize = syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+var minTrendRange = pipSize * minTrendPips
+var bufferPipSize = pipSize * tradeBufferPips
+var float operationPrice = na
+var float operationSellStopPrice = na
+var float operationBuyStopPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+var operationsCount = 0
+var operationsLossCount = 0
+var operationsWinCount = 0
+var float profitPercentage = 0
+shortTermHighest = ta.highest(high, 5)
+shortTermLowest = ta.lowest(low, 5)
+shortTermAverageRange = ta.atr(20)
+barRange = high - low
+isTriggerBar = false
+isClosingTradeBar = false
+isCancelTradeBar = false
+barsSinceTrigger = ta.barssince(isTriggerBar[1]) + 1
+trendRange = math.abs(ema1 - ema3)
+
+if onTimeWindow and na(operationSellStopPrice) and na(operationBuyStopPrice) and trendRange > minTrendRange
+    if onUpTrend and close < open and low < ema1 and low > ema2
+        isTriggerBar := true
+        operationTakeProfitPrice := shortTermHighest + bufferPipSize
+        operationStopLossPrice := low - bufferPipSize
+        operationBuyStopPrice := operationStopLossPrice + ((operationTakeProfitPrice - operationStopLossPrice) / (riskRewardRatio + 1))
+    if onDownTrend and close > open and high > ema1 and high < ema2
+        isTriggerBar := true
+        operationTakeProfitPrice := shortTermLowest - bufferPipSize
+        operationStopLossPrice := high + bufferPipSize
+        operationSellStopPrice := operationStopLossPrice - ((operationStopLossPrice - operationTakeProfitPrice) / (riskRewardRatio + 1))
+else if na(operationPrice)
+    if not na(operationBuyStopPrice)
+        if high > operationBuyStopPrice
+            operationsCount := operationsCount + 1
+            operationPrice := operationBuyStopPrice
+        else if low < ema3 or barsSinceTrigger > maxBarsAfterTrigger
+            isClosingTradeBar := true
+    else if not na(operationSellStopPrice)
+        if low < operationSellStopPrice
+            operationsCount := operationsCount + 1
+            operationPrice := operationSellStopPrice
+        else if high > ema3 or barsSinceTrigger > maxBarsAfterTrigger
+            isClosingTradeBar := true
+else
+    if not na(operationBuyStopPrice)
+        if low < operationStopLossPrice
+            operationsLossCount := operationsLossCount + 1
+            profitPercentage := profitPercentage - riskPercentagePerTrade
+            isClosingTradeBar := true
+        if high > operationTakeProfitPrice
+            operationsWinCount := operationsWinCount + 1
+            profitPercentage := profitPercentage + (riskPercentagePerTrade * riskRewardRatio)
+            isClosingTradeBar := true
+    else if not na(operationSellStopPrice)
+        if high > operationStopLossPrice
+            operationsLossCount := operationsLossCount + 1
+            profitPercentage := profitPercentage - riskPercentagePerTrade
+            isClosingTradeBar := true
+        if low < operationTakeProfitPrice
+            operationsWinCount := operationsWinCount + 1
+            profitPercentage := profitPercentage + (riskPercentagePerTrade * riskRewardRatio)
+            isClosingTradeBar := true
+
+var profitColor = color.new(color.green, 90)
+var lossColor = color.new(color.red, 90)
+operationPriceLine = plot(operationPrice, display=display.none)
+operationBuyStopPriceLine = plot(operationBuyStopPrice, display=display.none)
+operationSellStopPriceLine = plot(operationSellStopPrice, display=display.none)
+operationoperationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationoperationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationoperationTakeProfitPriceLine, profitColor, fillgaps=false)
+fill(operationPriceLine, operationoperationStopLossPriceLine, lossColor, fillgaps=false)
+fill(operationBuyStopPriceLine, operationoperationTakeProfitPriceLine, profitColor, fillgaps=false)
+fill(operationBuyStopPriceLine, operationoperationStopLossPriceLine, lossColor, fillgaps=false)
+fill(operationSellStopPriceLine, operationoperationTakeProfitPriceLine, profitColor, fillgaps=false)
+fill(operationSellStopPriceLine, operationoperationStopLossPriceLine, lossColor, fillgaps=false)
+barcolor(isTriggerBar ? color.fuchsia : na)
+
+if isClosingTradeBar
+    operationBuyStopPrice := na
+    operationSellStopPrice := na
+    operationPrice := na
+
+if isTriggerBar
+    if not na(operationBuyStopPrice)
+        alert("Buy " + syminfo.ticker + " !!\nBuy Stop: " + str.tostring(operationBuyStopPrice) + "\nStop Loss: " + str.tostring(operationStopLossPrice) + "\nTake Profit: " + str.tostring(operationTakeProfitPrice), alert.freq_once_per_bar_close)
+    else if not na(operationSellStopPrice)
+        alert("Sell " + syminfo.ticker + " !!\nSell Stop: " + str.tostring(operationSellStopPrice) + "\nStop Loss: " + str.tostring(operationStopLossPrice) + "\nTake Profit: " + str.tostring(operationTakeProfitPrice), alert.freq_once_per_bar_close)
+
+var tableBorderColor = color.white
+var tableHeaderColor = color.black
+var tableValueColor = color.black
+var tableSuccessColor = color.green
+var tableFailureColor = color.red
+var table dataTable = table.new(position.top_right, 5, 2, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+truncate(number, decimals) =>
+    factor = math.pow(10, decimals)
+    int(number * factor) / factor
+if barstate.islastconfirmedhistory
+    table.cell(dataTable, 0, 0, "Total trades", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 0, 1, str.tostring(operationsCount), bgcolor=tableValueColor, text_color=color.white)
+    table.cell(dataTable, 1, 0, "Win Rate", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 1, 1, str.tostring(truncate(operationsWinCount * 100 / operationsCount, 2)) + "%", bgcolor=tableValueColor, text_color=color.white)
+    table.cell(dataTable, 2, 0, "Profit", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 2, 1, str.tostring(truncate(profitPercentage, 2)) + "%", bgcolor=profitPercentage > 0 ? tableSuccessColor : tableFailureColor, text_color=color.white)
+

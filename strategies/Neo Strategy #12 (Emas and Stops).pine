@@ -1,0 +1,110 @@
+//@version=5
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true)
+var pipSize = syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+
+//Time Window
+showTimeWindow = input.bool(true, title="Show Time Window", group="Time Window Settings")
+fromHour = input.int(11, "From Hour", group="Time Window Settings")
+toHour = input.int(21, "To Hour", group="Time Window Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+bgcolor(onTimeWindow and showTimeWindow? color.new(color.blue, 90) : na)
+
+//Emas
+showTrend = input.bool(true, title="Show Trend", group="Trend Settings")
+minTrendPips = input.int(3, "Min trend pips", group="Trend Settings")
+emaLen1 = input.int(8, minval=1, title="Ema 1 Length", group="Trend Settings")
+emaLen2 = input.int(13, minval=1, title="Ema 2 Length", group="Trend Settings")
+emaLen3 = input.int(21, minval=1, title="Ema 3 Length", group="Trend Settings")
+ema1 = ta.ema(close, emaLen1)
+ema2 = ta.ema(close, emaLen2)
+ema3 = ta.ema(close, emaLen3)
+var ascendingColor = color.new(color.green, 90)
+var descendingColor = color.new(color.red, 90)
+var minTrendRange = pipSize * minTrendPips
+ema3Line = plot(showTrend ? ema3 : na, display=display.none)
+ema2Line = plot(ema2, display=display.none)
+ema1Line = plot(ema1, display=display.none)
+fill(ema3Line, ema2Line, ema2 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+fill(ema3Line, ema1Line, ema1 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+trendRange = math.abs(ema1 - ema3)
+onUpTrend = ema1 > ema2 and ema2 > ema3 and trendRange > minTrendRange
+onDownTrend = ema1 < ema2 and ema2 < ema3 and trendRange > minTrendRange
+
+//Strategy
+maxBarsAfterTrigger = input.int(5, "Max bars after trigger", group="Strategy Settings")
+tradeBufferPips = input.int(3, "Trade buffer pips", group="Strategy Settings")
+riskRewardRatio = input.float(1.2, "Risk/Reward ratio", group="Strategry Settings")
+riskPercentagePerTrade = input.float(1, "Risk percentage per trade", group="Strategy Settings")
+var float riskTradeQty = riskPercentagePerTrade * strategy.initial_capital / 100
+var bufferPipSize = pipSize * tradeBufferPips
+var int triggerBarIndex = na
+var float tradeSellStop = na
+var float tradeBuyStop = na
+var float tradeStopLoss = na
+var float tradeTakeProfit = na
+var float tradeQty = na
+onTrade = strategy.position_size != 0
+shortTermHighest = ta.highest(high, 5)
+shortTermLowest = ta.lowest(low, 5)
+shortTermAverageRange = ta.atr(20)
+isClosingTradeBar = false
+
+if na(tradeSellStop) and na(tradeBuyStop) 
+    if onTimeWindow
+        if onUpTrend and close < open and low < ema1 and low > ema2
+            takeProfit = shortTermHighest + bufferPipSize
+            stopLoss = low - bufferPipSize
+            buyStop = stopLoss + ((takeProfit - stopLoss) / (riskRewardRatio + 1))
+            if close < buyStop
+                triggerBarIndex := bar_index
+                tradeTakeProfit := takeProfit
+                tradeStopLoss := stopLoss
+                tradeBuyStop := buyStop
+                tradeQty := riskTradeQty / (tradeBuyStop - tradeStopLoss)
+                strategy.entry("Buy (Stop)", strategy.long, stop=tradeBuyStop, qty=tradeQty, oca_type=strategy.oca.cancel, oca_name="stop-entries")
+                strategy.exit("Buy Exits", "Buy (Stop)", limit=tradeTakeProfit, stop=tradeStopLoss, oca_name="stop-entries")
+                alert("Buy " + syminfo.ticker + " !!\nBuy Stop: " + str.tostring(tradeBuyStop) + "\nStop Loss: " + str.tostring(tradeStopLoss) + "\nTake Profit: " + str.tostring(tradeTakeProfit), alert.freq_once_per_bar_close)
+        if onDownTrend and close > open and high > ema1 and high < ema2
+            takeProfit = shortTermLowest - bufferPipSize
+            stopLoss = high + bufferPipSize
+            sellStop = stopLoss - ((stopLoss - takeProfit) / (riskRewardRatio + 1))
+            if close > sellStop
+                triggerBarIndex := bar_index
+                tradeTakeProfit := takeProfit
+                tradeStopLoss := stopLoss
+                tradeSellStop := sellStop
+                tradeQty := riskTradeQty / (tradeStopLoss - tradeSellStop)
+                strategy.entry("Sell (Stop)", strategy.short, stop=tradeSellStop, qty=tradeQty, oca_type=strategy.oca.cancel, oca_name="stop-entries")
+                strategy.exit("Sell Exits", "Sell (Stop)", limit=tradeTakeProfit, stop=tradeStopLoss, oca_name="stop-entries")
+                alert("Sell " + syminfo.ticker + " !!\nSell Stop: " + str.tostring(tradeSellStop) + "\nStop Loss: " + str.tostring(tradeStopLoss) + "\nTake Profit: " + str.tostring(tradeTakeProfit), alert.freq_once_per_bar_close)
+else if not onTrade
+    if strategy.closedtrades.exit_bar_index(strategy.closedtrades - 1) > triggerBarIndex
+        isClosingTradeBar := true
+    else
+        if (bar_index - triggerBarIndex) > maxBarsAfterTrigger
+            alert("Close order !!\nLack of trend strength")
+            isClosingTradeBar := true
+        else 
+            if not na(tradeBuyStop)
+                if low < ema3
+                    alert("Close order !!\nPrice below threshold")
+                    isClosingTradeBar := true
+            else if not na(tradeSellStop)
+                if high > ema3
+                    alert("Close order !!\nPrice above threshold")
+                    isClosingTradeBar := true
+
+var profitColor = color.new(color.green, 80)
+var lossColor = color.new(color.red, 80)
+operationStopPriceLine = plot(na(tradeBuyStop) ? tradeSellStop : tradeBuyStop, display=display.none)
+operationtradeStopLossLine = plot(tradeStopLoss, display=display.none)
+operationtradeTakeProfitLine = plot(tradeTakeProfit, display=display.none)
+fill(operationStopPriceLine, operationtradeTakeProfitLine, profitColor, fillgaps=false)
+fill(operationStopPriceLine, operationtradeStopLossLine, lossColor, fillgaps=false)
+barcolor(bar_index == triggerBarIndex ? color.fuchsia : na)
+
+if isClosingTradeBar
+    tradeBuyStop := na
+    tradeSellStop := na
+    strategy.cancel_all()
+

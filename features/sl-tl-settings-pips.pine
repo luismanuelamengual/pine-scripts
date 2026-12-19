@@ -1,0 +1,9 @@
+profitPips = input.int(10, "Profit Pips", group="General Settings")
+getPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
+shortStopLoss = high + priceDifferential
+shortTakeProfit = close - (getPipSize() * profitPips)
+shortDifference = math.abs(close - shortStopLoss)
+longStopLoss = low - priceDifferential
+longTakeProfit = close + (getPipSize() * profitPips)
+longDifference = math.abs(close - longStopLoss)

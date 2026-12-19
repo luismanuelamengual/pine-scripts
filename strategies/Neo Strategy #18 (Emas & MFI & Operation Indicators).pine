@@ -1,0 +1,110 @@
+//@version=5
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+
+//Time Window
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+bgcolor(onTimeWindow? color.new(color.blue, 90) : na)
+
+//EMAs
+emaLength = input.int(600, minval=1, title="Main Ema Length", group="Ema Settings")
+shortTermEmaLength = input.int(25, minval=1, title="Short Term Length", group="Ema Settings")
+mediumTermEmaLength = input.int(50)
+longTermEmaLength = input.int(100, minval=1, title="Long Term Length", group="Ema Settings")
+ema = ta.sma(close, emaLength)
+shortEma = ta.ema(close, shortTermEmaLength)
+mediumEma = ta.ema(close, mediumTermEmaLength)
+longEma = ta.ema(close, longTermEmaLength)
+onUpTrend = close > ema and shortEma > mediumEma and mediumEma > longEma and mediumEma > shortEma[20]
+onDownTrend = close < ema and shortEma < mediumEma and mediumEma < longEma and mediumEma < shortEma[20]
+onTrend = onUpTrend or onDownTrend
+plot(ema, title="EMA", color=color.yellow, linewidth=3)
+plot(shortEma, title="EMA", color=color.yellow)
+plot(mediumEma, title="EMA", color=color.orange)
+plot(longEma, title="EMA", color=color.red)
+
+//MFI
+mfiLength = input.int(title="Length", defval=14, minval=1, maxval=2000)
+mfiOverboughtBoundary = input.int(80, title="Overbought boundary", group="RSI Settings")
+mfiOversoldBoundary = input.int(20, title="Oversold boundary", group="RSI Settings")
+mfi = ta.mfi(hlc3, mfiLength)
+isOverbought = mfi > mfiOverboughtBoundary
+isOversold = mfi < mfiOversoldBoundary
+
+//Signals
+barsOnUpTrend = ta.barssince(not onUpTrend)
+barsOnDownTrend = ta.barssince(not onDownTrend)
+barsSinceOverbought = ta.barssince(isOverbought)
+barsSinceOversold = ta.barssince(isOversold)
+diffToShortEma = math.abs(close - shortEma)
+diffToMediumEma = math.abs(close - mediumEma)
+diffToLongEma = math.abs(close - longEma)
+onOrangeZone = onTimeWindow and onTrend and diffToMediumEma < diffToShortEma and diffToMediumEma < diffToLongEma
+onRedZone = onTimeWindow and onTrend and diffToLongEma < diffToShortEma and diffToLongEma < diffToMediumEma
+onYellowZone = onTimeWindow and onTrend and diffToShortEma < diffToMediumEma and diffToShortEma < diffToLongEma
+barsSinceRedZone = ta.barssince(onRedZone)
+onBuyAlert = onUpTrend and onOrangeZone and barsSinceRedZone > 10 and low > longEma and barsSinceOverbought > 36 and barsSinceOverbought > barsOnUpTrend
+onSellAlert = onDownTrend and onOrangeZone and barsSinceRedZone > 10 and high < longEma and barsSinceOversold > 36 and barsSinceOversold > barsOnDownTrend
+onAlert = onBuyAlert or onSellAlert
+barsSinceAlert = ta.barssince(not onAlert)
+onBuySignal = onBuyAlert and not onAlert[1] and not onAlert[2] and not onAlert[3] and not onAlert[4] and not onAlert[5] and not onAlert[6] and not onAlert[7] and not onAlert[8]
+onSellSignal = onSellAlert and not onAlert[1] and not onAlert[2] and not onAlert[3] and not onAlert[4] and not onAlert[5] and not onAlert[6] and not onAlert[7] and not onAlert[8]
+onSignal = onBuySignal or onSellSignal
+barcolor(onBuySignal or onSellSignal ? color.fuchsia : na)
+plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+//Operation Indicators
+riskRewardFactor = input.float(1.5, "Risk/Reward Factor", step = 0.1, group="Operation Settings")
+priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
+longStopLoss = low - priceDifferential
+shortStopLoss = high + priceDifferential
+var bool onOperation = false
+var bool onLongOperation = false
+var bool onShortOperation = false
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+if not onOperation
+    if onBuySignal
+        onOperation := true
+        onLongOperation := true
+        operationPrice := (shortEma + mediumEma) / 2
+        operationStopLossPrice := operationPrice - priceDifferential
+        operationTakeProfitPrice := operationPrice + (priceDifferential * riskRewardFactor)
+    else if onSellSignal
+        onOperation := true
+        onShortOperation := true
+        operationPrice := (shortEma + mediumEma) / 2
+        operationStopLossPrice := operationPrice + priceDifferential
+        operationTakeProfitPrice := operationPrice - (priceDifferential * riskRewardFactor)
+else if (onLongOperation and (low <= operationStopLossPrice or high >= operationTakeProfitPrice)) or (onShortOperation and (high >= operationStopLossPrice or low <= operationTakeProfitPrice))
+    onOperation := false
+    onLongOperation := false
+    onShortOperation := false
+onCurrentOperation = onOperation
+onCurrentLongOperation = onLongOperation
+onCurrentShortOperation = onShortOperation
+operationPriceLine = plot(onCurrentOperation or onCurrentOperation[1] ? operationPrice : na, join = false, style = plot.style_linebr, color = color.white)
+operationStopLossPriceLine = plot(onCurrentOperation or onCurrentOperation[1] ? operationStopLossPrice : na, join = false, style = plot.style_linebr, color = color.red, linewidth = 3)
+operationTakeProfitPriceLine = plot(onCurrentOperation or onCurrentOperation[1] ? operationTakeProfitPrice : na, join = false, style = plot.style_linebr, color = color.green, linewidth = 3)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+//Backtesting
+operationRiskPercentage = input.int(1, "Risk percentage", step = 1, group="Backtesting Settings")
+if onCurrentLongOperation and not onCurrentLongOperation[1]
+    strategy.entry("Buy", strategy.long, qty=math.floor((strategy.equity * (operationRiskPercentage/100)) / priceDifferential), stop=operationPrice)
+    strategy.exit("Buy Exits", "Buy", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+if onCurrentShortOperation and not onCurrentShortOperation[1]
+    strategy.entry("Sell", strategy.short, qty=math.floor((strategy.equity * (operationRiskPercentage/100)) / priceDifferential), stop=operationPrice)
+    strategy.exit("Sell Exits", "Sell", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+if (not onCurrentOperation and onCurrentOperation[1])
+    strategy.cancel_all()
+    strategy.close("Buy", comment="Closed buy order")
+    strategy.close("Sell", comment="Closed sell order")
+
+//Alerts
+if onSignal
+    alert("Alert on " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)

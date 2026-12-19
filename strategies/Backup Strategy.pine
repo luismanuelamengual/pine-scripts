@@ -1,0 +1,104 @@
+//@version=5
+strategy(title="Neo Strategy (1 min)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, commission_type=strategy.commission.cash_per_contract,commission_value=0.005,calc_on_order_fills=true)
+
+//EMAs
+shortTermEmaLength = input.int(50, minval=1, title="Short Term Length", group="Ema Settings")
+mediumTermEmaLength = input.int(100, minval=1, title="Medium Term Length", group="Ema Settings")
+longTermEmaLength = input.int(150, minval=1, title="Long Term Length", group="Ema Settings")
+shortTermEma = ta.ema(close, shortTermEmaLength)
+mediumTermEma = ta.ema(close, mediumTermEmaLength)
+longTermEma = ta.ema(close, longTermEmaLength)
+plot(shortTermEma, title="EMA", color=color.white)
+plot(mediumTermEma, title="EMA", color=color.red)
+plot(longTermEma, title="EMA", color=color.yellow)
+
+//SuperTrend
+stPeriod = input(10, "Length", group="SuperTrend Settings")
+stFactor = input.float(3.0, "Factor", step = 0.01, group="SuperTrend Settings")
+[st, stDirection] = ta.supertrend(stFactor, stPeriod)
+onDescendingSuperTrend = stDirection >= 0
+onAscendingSuperTrend = stDirection < 0
+
+//Trading Window
+tradeWindowStartDateActive = input.bool(true, title="Use Start date", group="Trading Window Settings")
+tradeWindowStartDate = input.time(timestamp("2 Sep 2022 00:00"), title="Start Date", group="Trading Window Settings")
+tradeWindowEndDateActive = input.bool(true, title="Use End date", group="Trading Window Settings")
+tradeWindowEndDate = input.time(timestamp("2 Sep 2022 23:59"), title="End Date", group="Trading Window Settings")
+tradeWindowActive = (not tradeWindowStartDateActive or time >= tradeWindowStartDate) and (not tradeWindowEndDateActive or time < tradeWindowEndDate)
+
+//Operations
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+
+//Strategy
+openCloseRange = close - open
+openCloseAbsoluteRange = math.abs(openCloseRange)
+highLowRange = high - low
+highLowAbsoluteRange = math.abs(highLowRange)
+averageHighLowAbsoluteRange = ta.ema(highLowAbsoluteRange, 50)
+shortToMediumDifference = shortTermEma - mediumTermEma
+mediumToLongDifference = mediumTermEma - longTermEma
+onAscendingTrend = shortToMediumDifference >= averageHighLowAbsoluteRange and mediumToLongDifference >= averageHighLowAbsoluteRange
+onDescendingTrend = shortToMediumDifference <= -averageHighLowAbsoluteRange and mediumToLongDifference <= -averageHighLowAbsoluteRange
+buyConditionDetected = onAscendingTrend and onAscendingSuperTrend and open < shortTermEma and open > mediumTermEma and openCloseRange > 0 and openCloseRange[1] < 0 and openCloseAbsoluteRange > openCloseAbsoluteRange[1]
+sellConditionDetected = onDescendingTrend and onDescendingSuperTrend and open > shortTermEma and open < mediumTermEma and openCloseRange < 0 and openCloseRange[1] > 0 and openCloseAbsoluteRange > openCloseAbsoluteRange[1]
+
+if tradeWindowActive
+    if not onOperation
+        if buyConditionDetected[1] 
+            operationPrice := open
+            operationStopLossPrice := shortTermEma + (syminfo.mintick * 10)
+            operationTakeProfitPrice := operationPrice + ((operationPrice - operationStopLossPrice) * 2) 
+            strategy.entry("Buy", strategy.long)
+
+    else
+        if onLongOperation
+            strategy.exit("Buy Exits", from_entry="Buy", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+            
+            
+            
+//             strategy.exit("BuyLimit", "Buy", stop=operationTakeProfitPrice, limit=operationTakeProfitPrice)
+         
+//    else
+//        if onLongOperation
+//            if low < operationStopLossPrice or high > operationTakeProfitPrice
+//                strategy.close("Buy")
+//        else if onShortOperation
+//            if high > operationStopLossPrice or low < operationTakeProfitPrice
+//                strategy.close("Sell")
+//else
+//    if onOperation
+//        if onLongOperation
+//            strategy.close("Buy", comment="Closed by trade window")
+//        else if onShortOperation
+//            strategy.close("Sell", comment="Closed by trade window")
+            
+            
+            
+
+ 
+    
+    
+
+
+
+
+
+
+
+
+
+
+
+
+

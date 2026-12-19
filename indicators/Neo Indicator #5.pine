@@ -1,0 +1,117 @@
+//@version=5
+indicator(title="Neo Indicator")
+
+//Time Window
+showTimeWindow = input.bool(false, title="Show Time Window")
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+bgcolor(onTimeWindow and showTimeWindow? color.new(color.blue, 90) : na)
+
+//Emas
+emaLen1 = input.int(8, minval=1, title="Ema 1 Length")
+emaLen2 = input.int(13, minval=1, title="Ema 2 Length")
+emaLen3 = input.int(21, minval=1, title="Ema 3 Length")
+ema1 = ta.ema(close, emaLen1)
+ema2 = ta.ema(close, emaLen2)
+ema3 = ta.ema(close, emaLen3)
+var ascendingColor = color.new(color.green, 90)
+var descendingColor = color.new(color.red, 90)
+ema3Line = plot(ema3, display=display.none)
+ema2Line = plot(ema2, display=display.none)
+ema1Line = plot(ema1, display=display.none)
+fill(ema3Line, ema2Line, ema2 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+fill(ema3Line, ema1Line, ema1 > ema3 ? ascendingColor : descendingColor, fillgaps=false)
+onUpTrend = ema1 > ema2 and ema2 > ema3
+onDownTrend = ema1 < ema2 and ema2 < ema3
+
+//Strategy
+getPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+shortTermHighest = ta.highest(high, 5)
+shortTermLowest = ta.lowest(low, 5)
+shortTermAverageRange = ta.atr(20)
+barRange = high - low
+var float operationPrice = na
+var float operationSellStopPrice = na
+var float operationBuyStopPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+var operationsCount = 0
+var operationsLossCount = 0
+var operationsWinCount = 0
+showAlert = false
+
+if onTimeWindow and na(operationSellStopPrice) and na(operationBuyStopPrice) and barRange < (shortTermAverageRange * 2)
+    if onUpTrend and low < ema1 and low > ema2
+        showAlert := true
+        operationBuyStopPrice := shortTermHighest + (getPipSize() * 3)
+        operationStopLossPrice := low - (getPipSize() * 3)
+        buyDifferential = math.abs(operationBuyStopPrice - operationStopLossPrice)
+        operationTakeProfitPrice := operationBuyStopPrice + buyDifferential
+    if onDownTrend and high > ema1 and high < ema2
+        showAlert := true
+        operationSellStopPrice := shortTermLowest - (getPipSize() * 3)
+        operationStopLossPrice := high + (getPipSize() * 3)
+        buyDifferential = math.abs(operationSellStopPrice - operationStopLossPrice)
+        operationTakeProfitPrice := operationSellStopPrice - buyDifferential
+else if na(operationPrice)
+    if not na(operationBuyStopPrice)
+        if low < ema3
+            operationBuyStopPrice := na
+        else if high > operationBuyStopPrice
+            operationsCount := operationsCount + 1
+            operationPrice := operationBuyStopPrice
+    else if not na(operationSellStopPrice)
+        if high > ema3
+            operationSellStopPrice := na
+        else if low < operationSellStopPrice
+            operationsCount := operationsCount + 1
+            operationPrice := operationSellStopPrice
+
+operationPriceLine = plot(operationPrice, display=display.none)
+operationoperationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationoperationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationoperationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationoperationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+if (operationPrice)
+    if not na(operationBuyStopPrice)
+        if low < operationStopLossPrice
+            operationsLossCount := operationsLossCount + 1
+            operationBuyStopPrice := na
+            operationPrice := na
+        if high > operationTakeProfitPrice
+            operationsWinCount := operationsWinCount + 1
+            operationBuyStopPrice := na
+            operationPrice := na
+    else if not na(operationSellStopPrice)
+        if high > operationStopLossPrice
+            operationsLossCount := operationsLossCount + 1
+            operationSellStopPrice := na
+            operationPrice := na
+        if low < operationTakeProfitPrice
+            operationsWinCount := operationsWinCount + 1
+            operationSellStopPrice := na
+            operationPrice := na
+
+barcolor(showAlert ? color.fuchsia : na)
+
+if showAlert
+    if not na(operationBuyStopPrice)
+        alert("Buy " + syminfo.ticker + " !!\nBuy Stop: " + str.tostring(operationBuyStopPrice) + "\nStop Loss: " + str.tostring(operationStopLossPrice) + "\nTake Profit: " + str.tostring(operationTakeProfitPrice))
+    else if not na(operationSellStopPrice)
+        alert("Sell " + syminfo.ticker + " !!\nSell Stop: " + str.tostring(operationSellStopPrice) + "\nStop Loss: " + str.tostring(operationStopLossPrice) + "\nTake Profit: " + str.tostring(operationTakeProfitPrice))
+
+var tableBorderColor = color.white
+var tableHeaderColor = color.black
+var tableValueColor = color.black
+var table dataTable = table.new(position.top_right, 5, 2, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+if barstate.islastconfirmedhistory
+    table.cell(dataTable, 0, 0, "Operations", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 0, 1, str.tostring(operationsCount), bgcolor=tableValueColor, text_color=color.white)
+    table.cell(dataTable, 1, 0, "Wins", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 1, 1, str.tostring(operationsWinCount), bgcolor=tableValueColor, text_color=color.white)
+    table.cell(dataTable, 2, 0, "Losses", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 2, 1, str.tostring(operationsLossCount), bgcolor=tableValueColor, text_color=color.white)
+
+

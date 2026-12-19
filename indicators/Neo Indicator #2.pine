@@ -1,0 +1,53 @@
+//@version=5
+indicator(title="Neo Indicator")
+
+//Smoothed EMAs
+smmaLen1 = input.int(21, minval=1, title="Smma 1 Length")
+smmaLen2 = input.int(50, minval=1, title="Smma 2 Length")
+smmaLen3 = input.int(100, minval=1, title="Smma 3 Length")
+sma1 = ta.sma(close, smmaLen1)
+sma2 = ta.sma(close, smmaLen2)
+sma3 = ta.sma(close, smmaLen3)
+smma1 = 0.0
+smma1 := na(smma1[1]) ? sma1 : (smma1[1] * (smmaLen1 - 1) + close) / smmaLen1
+smma2 = 0.0
+smma2 := na(smma2[1]) ? sma2 : (smma2[1] * (smmaLen2 - 1) + close) / smmaLen2
+smma3 = 0.0
+smma3 := na(smma3[1]) ? sma3 : (smma3[1] * (smmaLen3 - 1) + close) / smmaLen3
+var ascendingColor = color.new(color.green, 90)
+var descendingColor = color.new(color.red, 90)
+smma3Line = plot(smma3, display=display.none)
+smma2Line = plot(smma2, display=display.none)
+smma1Line = plot(smma1, display=display.none)
+fill(smma3Line, smma2Line, smma2 > smma3 ? ascendingColor : descendingColor, fillgaps=false)
+fill(smma3Line, smma1Line, smma1 > smma3 ? ascendingColor : descendingColor, fillgaps=false)
+
+//Engulfing candles
+isBullishEngulfing = open <= close[1] and open < open[1] and close > open[1]
+isBearishEngulfing = open >= close[1] and open > open[1] and close < open[1]
+
+//Pinbar candles
+upperWickRange = high - math.max(open, close)
+lowerWickRange = math.min(open, close) - low
+atr = ta.atr(12)
+isBullishPinbar = close > open and lowerWickRange > (atr * 0.6)
+isBearishPinbar = close < open and upperWickRange > (atr * 0.6)
+
+//Signals
+haTicker = ticker.heikinashi(syminfo.tickerid)
+haOpen = request.security(haTicker, timeframe.period, open)
+haClose = request.security(haTicker, timeframe.period, close)
+haHigh = request.security(haTicker, timeframe.period, high)
+haLow = request.security(haTicker, timeframe.period, low)
+haAscending = haClose > haOpen
+haDescending = haClose < haOpen
+bearSignal = haAscending[4] and haAscending[3] and haAscending[2] and haAscending[1] and (isBearishPinbar or isBearishEngulfing)
+bullSignal = haDescending[4] and haDescending[3] and haDescending[2] and haDescending[1] and (isBullishPinbar or isBullishEngulfing)
+plotshape(bullSignal, style=shape.triangleup, location=location.belowbar, color=color.green, size=size.tiny, title="Candle pattern up" )
+plotshape(bearSignal, style=shape.triangledown, location=location.abovebar, color=color.red, size=size.tiny, title="Candle pattern down")
+
+
+
+
+
+

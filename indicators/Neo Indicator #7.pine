@@ -1,0 +1,79 @@
+//@version=5
+indicator(title="Neo Indicator (5 min, Candles)")
+
+//Time Window
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+
+//Long term ema
+ema = ta.ema(close, 600)
+isOverEma = close > ema
+isUnderEma = close < ema
+
+//Supertrend
+atrPeriod = input(20, "ATR Length")
+factor = input.float(3.0, "Factor", step = 0.01)
+[supertrend, direction] = ta.supertrend(factor, atrPeriod)
+isUpTrend = direction < 0
+isDownTrend = direction > 0
+
+//Rsi
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiBBCoeficient = input.float(2.0, minval=0.001, maxval=50, title="BB StdDev", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiMa = ta.sma(rsi, rsiMaLength)
+rsiStdDev = ta.stdev(rsi, rsiMaLength)
+rsiBBUpperBand = rsiMa + rsiStdDev * rsiBBCoeficient
+rsiBBLowerBand = rsiMa - rsiStdDev * rsiBBCoeficient
+isRsiBullish = rsi > 50
+isRsiBearish = rsi < 50
+isRsiOverbought = rsi > rsiBBUpperBand
+isRsiOversold = rsi < rsiBBLowerBand
+
+//Buy/Sell Signals
+isBuyIndicator1 = isRsiBullish and not isRsiBullish[1]
+isSellIndicator1 = isRsiBearish and not isRsiBearish[1]
+isBuyIndicator2 = isUpTrend and not isUpTrend[1]
+isSellIndicator2 = isDownTrend and not isDownTrend[1]
+isBuySignal = onTimeWindow and isUpTrend and supertrend > ema and (isBuyIndicator1 or isBuyIndicator2)
+isSellSignal = onTimeWindow and isDownTrend and supertrend < ema and (isSellIndicator1 or isSellIndicator2)
+
+//Plotting
+var timeframeColor = color.new(color.blue, 90)
+var upTrendColor = color.green
+var downTrendColor = color.red
+var longEmaColor = color.yellow
+var barTriggerColor = color.fuchsia
+plot(ema, color=longEmaColor, linewidth = 2)
+bgcolor(onTimeWindow? timeframeColor : na)
+bodyMiddleLine = plot((open + close) / 2, display=display.none)
+upTrendLine = plot(isUpTrend ? supertrend : na, "Up Trend", color = upTrendColor, style=plot.style_linebr)
+downTrendLine = plot(isUpTrend ? na : supertrend, "Down Trend", color = downTrendColor, style=plot.style_linebr)
+fill(bodyMiddleLine, upTrendLine, color.new(upTrendColor, 90), fillgaps=false)
+fill(bodyMiddleLine, downTrendLine, color.new(downTrendColor, 90), fillgaps=false)
+barcolor(isBuySignal or isSellSignal ? barTriggerColor : (isUpTrend ? upTrendColor : downTrendColor))
+plotshape(isBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=upTrendColor, textcolor=color.white)
+plotshape(isSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=downTrendColor, textcolor=color.white)
+
+// Alerts
+if isBuySignal or isSellSignal
+    alert("Alert on " + syminfo.ticker + " !!")
+if isBuySignal
+    alert("Buy " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+if isSellSignal
+    alert("Sell " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+
+// Table
+var tableBorderColor = color.white
+var tableHeaderColor = color.blue
+var tableValueColor = color.black
+var tableSuccessColor = color.green
+var tableFailureColor = color.red
+var table dataTable = table.new(position.top_right, 5, 2, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+if barstate.islastconfirmedhistory
+    table.cell(dataTable, 0, 0, "Tip 1", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 1, 0, "Enfocarse en el 'PROCESO' no en el 'RESULTADO'", bgcolor=tableValueColor, text_color=color.white)

@@ -1,0 +1,96 @@
+//@version=5
+strategy(title="Neo Strategy (1 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+
+//SuperTrend
+stPeriod = input(10, "Length", group="SuperTrend Settings")
+stFactor = input.float(3.0, "Factor", step = 0.01, group="SuperTrend Settings")
+stVisible = input.bool(false, title="Visible", group="SuperTrend Settings")
+[st, stDirection] = ta.supertrend(stFactor, stPeriod)
+stDescending = stDirection >= 0
+stAscending = stDirection < 0
+
+//Bollinger Bands
+bbLength = input.int(20, minval=1, group="Bollinger Bands Settings")
+bbStdDev = input.float(2.0, minval=0.001, maxval=50, title="Bollinger Bands Settings")
+bbBasis = ta.sma(close, bbLength)
+bbDev = bbStdDev * ta.stdev(close, bbLength)
+bbUpper = bbBasis + bbDev
+bbLower = bbBasis - bbDev
+bbUpperLine = plot(bbUpper, "Upper", color=#2962FF, offset = 0)
+bbLowerLine = plot(bbLower, "Lower", color=#2962FF, offset = 0)
+plot(bbBasis, "Basis", color=#FF6D00, offset = 0)
+fill(bbUpperLine, bbLowerLine, title = "Background", color=color.rgb(33, 150, 243, 95))
+
+//Trading Window
+tradeWindowStartDateActive = input.bool(true, title="Use Start date", group="Trading Window Settings")
+tradeWindowStartDate = input.time(timestamp("1 Aug 2022 00:00"), title="Start Date", group="Trading Window Settings")
+tradeWindowEndDateActive = input.bool(false, title="Use End date", group="Trading Window Settings")
+tradeWindowEndDate = input.time(timestamp("31 Aug 2022 23:59"), title="End Date", group="Trading Window Settings")
+tradeWindowActive = (not tradeWindowStartDateActive or time >= tradeWindowStartDate) and (not tradeWindowEndDateActive or time < tradeWindowEndDate)
+
+//Operations
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation or onOperation[1] ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+//Strategy
+lookBackLength = input.int(60, title="Look back length", group="Strategy Settings")
+bufferTickSize = input.int(25, title="Buffer tick size", group="Strategy SettingS")
+overOperationCount = input.int(3, title="Overoperation count", group="Strategy SettingS")
+operationRiskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Strategy Settings")
+operationRiskPercentage = input.int(1, "Risk percentage", step = 1, group="Strategy Settings")
+overBought = close > bbUpper
+overSold = close < bbLower
+wasOverSold = not overSold and overSold[1]
+wasOverBought = not overBought and overBought[1]
+onBuySignal = wasOverSold and close < bbBasis
+onSellSignal = wasOverBought and close > bbBasis
+var int overOperationCounter = 0
+if stAscending != stAscending[1] or ta.cross(high, bbBasis) or ta.cross(low, bbBasis)
+    overOperationCounter := 0 
+if onBuySignal
+    overOperationCounter := overOperationCounter - 1
+if onSellSignal
+    overOperationCounter := overOperationCounter + 1
+
+onBuyCondition = onBuySignal and overOperationCounter <= -overOperationCount
+onSellCondition = onSellSignal and overOperationCounter >= overOperationCount
+plotshape(onBuyCondition ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(onSellCondition ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+highestRecent = ta.highest(high, 20)
+lowestRecent = ta.lowest(low, 20)
+if tradeWindowActive
+    if not onOperation
+        if onBuyCondition[1]
+            operationPrice := close
+            operationStopLossPrice := lowestRecent - (syminfo.mintick * 20)
+            operationPriceDifference = math.abs(operationPrice - operationStopLossPrice)
+            operationTakeProfitPrice := operationPrice + (operationPriceDifference * operationRiskRewardFactor)
+            operationQty = math.floor((strategy.equity * (operationRiskPercentage/100)) / operationPriceDifference)
+            strategy.entry("Buy", strategy.long, qty=operationQty)
+            strategy.exit("Buy Exits", "Buy", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+        else if onSellCondition[1]
+            operationPrice := close
+            operationStopLossPrice := highestRecent + (syminfo.mintick * 20)
+            operationPriceDifference = math.abs(operationPrice - operationStopLossPrice)
+            operationTakeProfitPrice := operationPrice - (operationPriceDifference * operationRiskRewardFactor)
+            operationQty = math.floor((strategy.equity * (operationRiskPercentage/100)) / operationPriceDifference)
+            strategy.entry("Sell", strategy.short, qty=operationQty)
+            strategy.exit("Sell Exits", "Sell", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+else
+    if onOperation
+        if onLongOperation
+            strategy.close("Buy", comment="Closed by trade window")
+        else if onShortOperation
+            strategy.close("Sell", comment="Closed by trade window")
+
+

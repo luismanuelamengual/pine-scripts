@@ -1,0 +1,93 @@
+//@version=5
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true)
+
+//Time Window
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+
+//Long term ema
+ema = ta.ema(close, 600)
+isOverEma = close > ema
+isUnderEma = close < ema
+
+//Supertrend
+atrPeriod = input(20, "ATR Length")
+factor = input.float(3.0, "Factor", step = 0.01)
+[supertrend, direction] = ta.supertrend(factor, atrPeriod)
+isUpTrend = direction < 0
+isDownTrend = direction > 0
+
+//Rsi
+rsiLength = input.int(7, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(20, title="MA Length", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiMa = ta.sma(rsi, rsiMaLength)
+
+//Buy/Sell Signals
+isBuySignal = onTimeWindow and isUpTrend and not isUpTrend[1] and supertrend > ema
+isSellSignal = onTimeWindow and isDownTrend and not isDownTrend[1] and supertrend < ema
+
+//Trades
+riskRewardRatio = input.float(2, "Risk/Reward ratio", group="Strategry Settings")
+riskPercentagePerTrade = input.float(1, "Risk percentage per trade", group="Strategy Settings")
+var float riskTradeQty = riskPercentagePerTrade * strategy.initial_capital / 100
+var float tradeSellLimit = na
+var float tradeBuyLimit = na
+var float tradeStopLoss = na
+var float tradeTakeProfit = na
+var float tradeQty = na
+if isBuySignal
+    tradeBuyLimit := (close + supertrend) / 2
+    tradeStopLoss := supertrend
+    tradeStopLossDifference = math.abs(tradeBuyLimit - tradeStopLoss)
+    tradeTakeProfit := tradeBuyLimit + (tradeStopLossDifference * riskRewardRatio)
+    tradeQty := riskTradeQty / math.abs(tradeBuyLimit - tradeStopLoss)
+    strategy.entry("Buy (Limit)", strategy.long, limit=tradeBuyLimit, qty=tradeQty, oca_type=strategy.oca.cancel, oca_name="stop-entries")
+    strategy.exit("Buy Exits", "Buy (Limit)", limit=tradeTakeProfit, stop=tradeStopLoss, oca_name="stop-entries")
+else if isSellSignal
+    tradeSellLimit := (close + supertrend) / 2
+    tradeStopLoss := supertrend
+    tradeStopLossDifference = math.abs(tradeSellLimit - tradeStopLoss)
+    tradeTakeProfit := tradeSellLimit - (tradeStopLossDifference * riskRewardRatio)
+    tradeQty := riskTradeQty / math.abs(tradeSellLimit - tradeStopLoss)
+    strategy.entry("Sell (Limit)", strategy.short, limit=tradeSellLimit, qty=tradeQty, oca_type=strategy.oca.cancel, oca_name="stop-entries")
+    strategy.exit("Sell Exits", "Sell (Limit)", limit=tradeTakeProfit, stop=tradeStopLoss, oca_name="stop-entries")
+else if isUpTrend != isUpTrend[1] or not onTimeWindow
+    strategy.cancel("Buy (Limit)")
+    strategy.cancel("Sell (Limit)")
+
+//Plotting
+var timeframeColor = color.new(color.blue, 90)
+var upTrendColor = color.green
+var downTrendColor = color.red
+var longEmaColor = color.yellow
+var barTriggerColor = color.fuchsia
+plot(ema, color=longEmaColor, linewidth = 2)
+bgcolor(onTimeWindow? timeframeColor : na)
+bodyMiddleLine = plot((open + close) / 2, display=display.none)
+upTrendLine = plot(isUpTrend ? supertrend : na, "Up Trend", color = upTrendColor, style=plot.style_linebr)
+downTrendLine = plot(isUpTrend ? na : supertrend, "Down Trend", color = downTrendColor, style=plot.style_linebr)
+fill(bodyMiddleLine, upTrendLine, color.new(upTrendColor, 90), fillgaps=false)
+fill(bodyMiddleLine, downTrendLine, color.new(downTrendColor, 90), fillgaps=false)
+barcolor(isBuySignal or isSellSignal ? barTriggerColor : (isUpTrend ? upTrendColor : downTrendColor))
+plotshape(isBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=upTrendColor, textcolor=color.white)
+plotshape(isSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=downTrendColor, textcolor=color.white)
+
+
+
+//Strategy
+//onBuySignal = onTimeWindow and isUpTrend and isRsiGoingUp
+//onSellSignal = onTimeWindow and isDownTrend and isRsiGoingDown
+//plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.absolute, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+//plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.absolute, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+//if onBuySignal
+//    alert("Buy " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+
+//if onSellSignal
+//    alert("Sell " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+
+

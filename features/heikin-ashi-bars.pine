@@ -1,0 +1,9 @@
+haTicker = ticker.heikinashi(syminfo.tickerid)
+haOpen = request.security(haTicker, timeframe.period, open)
+haClose = request.security(haTicker, timeframe.period, close)
+haHigh = request.security(haTicker, timeframe.period, high)
+haLow = request.security(haTicker, timeframe.period, low)
+isBullishHA = haClose > haOpen
+isBearishHA = haClose < haOpen
+isBullishHAPattern = isBearishHA[5] and isBearishHA[4] and isBearishHA[3] and isBearishHA[2] and isBearishHA[1] and isBullishHA
+isBearishHAPattern = isBullishHA[5] and isBullishHA[4] and isBullishHA[3] and isBullishHA[2] and isBullishHA[1] and isBearishHA

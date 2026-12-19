@@ -1,0 +1,124 @@
+//@version=5
+indicator(title="Neo Indicator", overlay = true)
+
+//Utils
+GetPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+
+//Time Window
+fromHour = input.int(11, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+
+//SuperTrend
+stPeriod = input(10, "Length", group="SuperTrend Settings")
+stFactor = input.float(4.0, "Factor", step = 0.01, group="SuperTrend Settings")
+[st, stDirection] = ta.supertrend(stFactor, stPeriod)
+stDescending = stDirection >= 0
+stAscending = stDirection < 0
+
+//ShortTerm Emas
+emaLen1 = input.int(21, minval=1, title="Ema 1 Length")
+emaLen2 = input.int(50, minval=1, title="Ema 2 Length")
+emaLen3 = input.int(200, minval=1, title="Ema 3 Length")
+ema1 = ta.ema(close, emaLen1)
+ema2 = ta.ema(close, emaLen2)
+ema3 = ta.ema(close, emaLen3)
+isAscendingTrend = ema1 > ema2 and ema2 > ema3
+isDescendingTrend = ema1 < ema2 and ema2 < ema3
+
+//LongTerm Ema (1 hour)
+longEmaLen = input.int(600, minval=1, title="Long Ema Length")
+longEma = ta.ema(close, longEmaLen)
+isAscendingLongTermTrend = close > longEma
+isDescendingLongTermTrend = close < longEma
+
+//RSI
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+isRsiBullish = rsi > 50
+isRsiBearish = rsi < 50
+
+//Candlebar Patterns
+upperWickRange = high - math.max(open, close)
+lowerWickRange = math.min(open, close) - low
+barRange = math.abs(open - close)
+barRangeInPips = barRange / GetPipSize()
+isBullish = close > open
+isBearish = close < open
+isBigAss = barRangeInPips > 4
+isAtHighestPoint = ((ta.highest(high, 8) - high) / GetPipSize()) <= 2
+isAtLowestPoint = ((ta.lowest(low, 8) - low) / GetPipSize()) >= -2
+isBullishEngulfing = isAtLowestPoint and isBigAss and open <= close[1] and open < open[1] and close > open[1]
+isBearishEngulfing = isAtHighestPoint and isBigAss and  open >= close[1] and open > open[1] and close < open[1]
+isBullishCandlesPattern = isBearish[3] and isBearish[2] and isBearish[1]  and isBullishEngulfing
+isBearishCandlesPattern = isBullish[3] and isBullish[2] and isBullish[1] and isBearishEngulfing
+
+//Signals
+buySignal = onTimeWindow and (isBullishCandlesPattern or isBullishEngulfing)
+sellSignal = onTimeWindow and (isBearishCandlesPattern or isBearishEngulfing)
+
+//Plotting
+var color timeframeColor = color.new(color.blue, 90)
+var color longEmaColor = color.yellow
+var color buyColor = color.green
+var color sellColor = color.red
+var color trendUpColor = color.new(buyColor, 90)
+var color trendDownColor = color.new(sellColor, 90)
+bgcolor(onTimeWindow? timeframeColor : na)
+plot(longEma, color=close > longEma ? buyColor : sellColor, linewidth = 2)
+ema3Line = plot(ema3, display=display.none)
+ema2Line = plot(ema2, display=display.none)
+ema1Line = plot(ema1, display=display.none)
+fill(ema3Line, ema2Line, ema2 > ema3 ? trendUpColor : trendDownColor, fillgaps=false)
+fill(ema3Line, ema1Line, ema1 > ema3 ? trendUpColor : trendDownColor, fillgaps=false)
+//stMiddleTrend = plot((open + close) / 2, display=display.none)
+//stUpTrend = plot(stDirection < 0 ? st : na, "Up Trend", color = buyColor, style=plot.style_linebr)
+//stDownTrend = plot(stDirection < 0? na : st, "Down Trend", color = sellColor, style=plot.style_linebr)
+//fill(stMiddleTrend, stUpTrend, color = trendUpColor, fillgaps=false)
+//fill(stMiddleTrend, stDownTrend, color = trendDownColor, fillgaps=false)
+plotshape(isBullishEngulfing and not isBullishCandlesPattern, style=shape.triangleup, location=location.belowbar, color=buyColor, size=size.tiny, title="Candle pattern up" )
+plotshape(isBearishEngulfing and not isBearishCandlesPattern, style=shape.triangledown, location=location.abovebar, color=sellColor, size=size.tiny, title="Candle pattern down")
+plotshape(isBullishCandlesPattern, style=shape.triangleup, location=location.belowbar, color=buyColor, size=size.small, title="Candle pattern up" )
+plotshape(isBearishCandlesPattern, style=shape.triangledown, location=location.abovebar, color=sellColor, size=size.small, title="Candle pattern down")
+// plotshape(buySignal, style=shape.triangleup, location=location.belowbar, color=buyColor, size=size.small, title="Candle pattern up" )
+// plotshape(sellSignal, style=shape.triangledown, location=location.abovebar, color=sellColor, size=size.small, title="Candle pattern down")
+
+//Alerts
+if buySignal or sellSignal
+    alert("Alert on " + syminfo.ticker + " !!", alert.freq_once_per_bar)
+if buySignal
+    alert("Buy " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+if sellSignal
+    alert("Sell " + syminfo.ticker + " !!", alert.freq_once_per_bar_close)
+
+// Tips
+var tableBorderColor = color.white
+var tableHeaderColor = color.blue
+var tableValueColor = color.black
+var tableSuccessColor = color.green
+var tableFailureColor = color.red
+var table dataTable = table.new(position.top_right, 1, 10, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+if barstate.islastconfirmedhistory
+    table.cell(dataTable, 0, 0, "Tips", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(dataTable, 0, 1, "Enfocarse en el 'PROCESO', no en el 'RESULTADO'", bgcolor=tableValueColor, text_color=color.white)
+    table.cell(dataTable, 0, 2, "Evitar trades de VENGANZA", bgcolor=tableValueColor, text_color=color.white)
+
+
+var table featuresTable = table.new(position.bottom_right, 1, 10, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
+var supportResistanceFeature = false
+var trendLineFeature = false
+var movingAverageFeature = false
+var divergencesFeature = false
+var breakAndRetestFeature = false
+var candlebarPatternFeature = false
+if barstate.islastconfirmedhistory
+    table.cell(featuresTable, 0, 0, "Confluences (+2)", bgcolor=tableHeaderColor, text_color=color.white)
+    table.cell(featuresTable, 0, 1, "Support/Resistance", bgcolor=supportResistanceFeature ? tableSuccessColor : tableValueColor, text_color=color.white)
+    table.cell(featuresTable, 0, 2, "Trend Line", bgcolor=trendLineFeature ? tableSuccessColor : tableValueColor, text_color=color.white)
+    table.cell(featuresTable, 0, 3, "Moving Average", bgcolor=movingAverageFeature ? tableSuccessColor : tableValueColor, text_color=color.white)
+    table.cell(featuresTable, 0, 4, "Divergences", bgcolor=divergencesFeature ? tableSuccessColor : tableValueColor, text_color=color.white)
+    table.cell(featuresTable, 0, 5, "Break & Retest", bgcolor=breakAndRetestFeature ? tableSuccessColor : tableValueColor, text_color=color.white) 
+    table.cell(featuresTable, 0, 6, "Candlebar patterns", bgcolor=candlebarPatternFeature ? tableSuccessColor : tableValueColor, text_color=color.white) 
+

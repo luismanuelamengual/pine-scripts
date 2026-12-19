@@ -1,0 +1,108 @@
+//@version=5
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+
+// SL & TP (With Pips)
+profitPips = input.int(10, "Profit Pips", group="General Settings")
+getPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
+priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
+shortStopLoss = high + priceDifferential
+shortTakeProfit = close - (getPipSize() * profitPips)
+shortDifference = math.abs(close - shortStopLoss)
+longStopLoss = low - priceDifferential
+longTakeProfit = close + (getPipSize() * profitPips)
+longDifference = math.abs(close - longStopLoss)
+
+// Time Window
+fromHour = input.int(12, "From Hour", group="General Settings")
+toHour = input.int(21, "To Hour", group="General Settings")
+onTimeWindow = hour(time, "GMT+0") >= fromHour and hour(time, "GMT+0") < toHour
+
+//Smoothed EMAs
+smmaLen1 = input.int(21, minval=1, title="Smma 1 Length")
+smmaLen2 = input.int(50, minval=1, title="Smma 2 Length")
+smmaLen3 = input.int(100, minval=1, title="Smma 3 Length")
+sma1 = ta.sma(close, smmaLen1)
+sma2 = ta.sma(close, smmaLen2)
+sma3 = ta.sma(close, smmaLen3)
+smma1 = 0.0
+smma1 := na(smma1[1]) ? sma1 : (smma1[1] * (smmaLen1 - 1) + close) / smmaLen1
+smma2 = 0.0
+smma2 := na(smma2[1]) ? sma2 : (smma2[1] * (smmaLen2 - 1) + close) / smmaLen2
+smma3 = 0.0
+smma3 := na(smma3[1]) ? sma3 : (smma3[1] * (smmaLen3 - 1) + close) / smmaLen3
+onUpTrend = smma1 > smma2 and smma2 > smma3
+onDownTrend = smma1 < smma2 and smma2 < smma3
+bgcolor(onUpTrend and onTimeWindow? color.new(color.green, 95) : na)
+bgcolor(onDownTrend and onTimeWindow? color.new(color.red, 95) : na)
+plot(smma1, color=color.yellow)
+plot(smma2, color=color.orange)
+plot(smma3, color=color.red)
+
+//RSI
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiBBCoeficient = input.float(2.0, minval=0.001, maxval=50, title="BB StdDev", group="RSI Settings")
+rsiOverboughtBoundary = input.int(70, title="Overbought boundary", group="RSI Settings")
+rsiOversoldBoundary = input.int(30, title="Oversold boundary", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiMA = ta.sma(rsi, rsiMaLength)
+rsiStdDev = ta.stdev(rsi, rsiMaLength)
+rsiBBUpperBand = rsiMA + rsiStdDev * rsiBBCoeficient
+rsiBBLowerBand = rsiMA - rsiStdDev * rsiBBCoeficient
+rsiOverbought = rsi > rsiBBUpperBand
+rsiOversold = rsi < rsiBBLowerBand
+
+//Strategy
+coolDownLength = input.int(1000, minval=1, title="Cool Down Length", group="Strategy Settings")
+onBuyAlert = onTimeWindow and onUpTrend and low < smma2 and low > smma3 and not rsiOversold and (rsiOversold[1] or rsiOversold[2] or rsiOversold[3] or rsiOversold[4] or rsiOversold[5])
+onSellAlert = onTimeWindow and onDownTrend and high > smma2 and high < smma3 and not rsiOverbought and (rsiOverbought[1] or rsiOverbought[2] or rsiOverbought[3] or rsiOverbought[4] or rsiOverbought[5])
+onBuySignal = onBuyAlert
+onSellSignal = onSellAlert
+if onBuySignal and ta.barssince(onBuySignal[1]) < math.min(ta.barssince(not onUpTrend), coolDownLength)
+    onBuySignal := false
+if onSellSignal and ta.barssince(onSellSignal[1]) < math.min(ta.barssince(not onDownTrend), coolDownLength)
+    onSellSignal := false
+plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.belowbar, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
+plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.abovebar, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)
+
+//Backtesting
+operationRiskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
+operationRiskPercentage = input.int(2, "Risk percentage", step = 1, group="Backtesting Settings")
+tradeWindowStartDateActive = input.bool(false, title="Use Start date", group="Backtesting Settings")
+tradeWindowStartDate = input.time(timestamp("9 Sep 2022 00:00"), title="Start Date", group="Backtesting Settings")
+tradeWindowEndDateActive = input.bool(false, title="Use End date", group="Backtesting Settings")
+tradeWindowEndDate = input.time(timestamp("9 Sep 2022 23:59"), title="End Date", group="Backtesting Settings")
+onTradeWindow = (not tradeWindowStartDateActive or time >= tradeWindowStartDate) and (not tradeWindowEndDateActive or time < tradeWindowEndDate)
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation or onOperation[1] ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+if onTradeWindow
+    if not onOperation
+        if onBuySignal
+            operationPrice := close
+            operationStopLossPrice := longStopLoss
+            operationTakeProfitPrice := longTakeProfit
+            strategy.entry("Buy", strategy.long, qty=math.floor((strategy.equity * (operationRiskPercentage/100)) / longDifference))
+            strategy.exit("Buy Exits", "Buy", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+        else if onSellSignal
+            operationPrice := close
+            operationStopLossPrice := shortStopLoss
+            operationTakeProfitPrice := shortTakeProfit
+            strategy.entry("Sell", strategy.short, qty=math.floor((strategy.equity * (operationRiskPercentage/100)) / shortDifference))
+            strategy.exit("Sell Exits", "Sell", limit=operationTakeProfitPrice, stop=operationStopLossPrice)
+else
+    if onOperation
+        if onLongOperation
+            strategy.close("Buy", comment="Closed by trade window")
+        else if onShortOperation
+            strategy.close("Sell", comment="Closed by trade window")

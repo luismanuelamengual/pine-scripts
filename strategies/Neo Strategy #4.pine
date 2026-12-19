@@ -1,0 +1,81 @@
+//@version=5
+strategy(title="Neo Strategy (1 min)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, commission_type=strategy.commission.cash_per_contract,commission_value=0.005)
+
+//SuperTrend
+stPeriod = input(10, "Length", group="SuperTrend Settings")
+stFactor = input.float(3.0, "Factor", step = 0.01, group="SuperTrend Settings")
+[st, stDirection] = ta.supertrend(stFactor, stPeriod)
+stDescending = stDirection >= 0
+stAscending = stDirection < 0
+
+//RSI
+rsiLength = input.int(14, minval=1, title="Length", group="RSI Settings")
+rsiMaLength = input.int(14, title="MA Length", group="RSI Settings")
+rsiOverboughtBoundary = input.int(70, title="Overbought boundary", group="RSI Settings")
+rsiOversoldBoundary = input.int(30, title="Oversold boundary", group="RSI Settings")
+rsiUp = ta.rma(math.max(ta.change(close), 0), rsiLength)
+rsiDown = ta.rma(-math.min(ta.change(close), 0), rsiLength)
+rsi = rsiDown == 0 ? 100 : rsiUp == 0 ? 0 : 100 - (100 / (1 + rsiUp / rsiDown))
+rsiOverbought = rsi > rsiOverboughtBoundary
+rsiOversold = rsi < rsiOversoldBoundary
+
+//Trading Window
+tradeWindowStartDateActive = input.bool(true, title="Use Start date", group="Trading Window Settings")
+tradeWindowStartDate = input.time(timestamp("2 Sep 2022 00:00"), title="Start Date", group="Trading Window Settings")
+tradeWindowEndDateActive = input.bool(true, title="Use End date", group="Trading Window Settings")
+tradeWindowEndDate = input.time(timestamp("2 Sep 2022 23:59"), title="End Date", group="Trading Window Settings")
+tradeWindowActive = (not tradeWindowStartDateActive or time >= tradeWindowStartDate) and (not tradeWindowEndDateActive or time < tradeWindowEndDate)
+
+//Operations
+onOperation = strategy.position_size != 0
+onLongOperation = strategy.position_size > 0 
+onShortOperation = strategy.position_size < 0
+var float operationPrice = na
+var float operationStopLossPrice = na
+var float operationTakeProfitPrice = na
+operationPriceLine = plot(onOperation ? operationPrice: na, display=display.none)
+operationStopLossPriceLine = plot(operationStopLossPrice, display=display.none)
+operationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=display.none)
+fill(operationPriceLine, operationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
+fill(operationPriceLine, operationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
+
+//Strategy execution
+strategyRelativePriceLength = input.int(120, minval=1, title="Relative Price Length", group="Strategy Settings")
+strategyMaxRelativePriceDifference = input.int(2200, minval=1, title="Max Relative Price Difference", group="Strategy Settings")
+hasStartedDescendingTrend = stDescending and not stDescending[1]
+hasStartedAscendingTrend = stAscending and not stAscending[1]
+hasBeenOverbought = not rsiOverbought and (rsiOverbought[1] or rsiOverbought[2] or rsiOverbought[3] or rsiOverbought[4] or rsiOverbought[5])
+hasBeenOversold = not rsiOversold and (rsiOversold[1] or rsiOversold[2] or rsiOversold[3] or rsiOversold[4] or rsiOversold[5])
+isRelativelyCheap = ((close - ta.lowest(low, strategyRelativePriceLength)) / syminfo.mintick) < strategyMaxRelativePriceDifference
+isRelativelyExpensive = ((ta.highest(high, strategyRelativePriceLength) - close) / syminfo.mintick) < strategyMaxRelativePriceDifference
+lowestRecentPrice = ta.lowest(low, 10)
+highestRecentPrice = ta.highest(high, 10)
+
+if (tradeWindowActive)
+    if not onOperation
+        if hasStartedAscendingTrend and hasBeenOversold and isRelativelyCheap
+            operationPrice := close
+            operationStopLossPrice := lowestRecentPrice - (10 * syminfo.mintick)
+            operationTakeProfitPrice := operationPrice + ((operationPrice - operationStopLossPrice) * 1) 
+            strategy.entry("Buy", strategy.long)
+            
+        else if hasStartedDescendingTrend and hasBeenOverbought and isRelativelyExpensive
+            operationPrice := close
+            operationStopLossPrice := highestRecentPrice + (10 * syminfo.mintick)
+            operationTakeProfitPrice := operationPrice - ((operationStopLossPrice - operationPrice) * 1) 
+            strategy.entry("Sell", strategy.short)
+    else
+        if onLongOperation
+            if low < operationStopLossPrice or high > operationTakeProfitPrice
+                strategy.close("Buy")
+        else if onShortOperation
+            if high > operationStopLossPrice or low < operationTakeProfitPrice
+                strategy.close("Sell")
+else
+    if onOperation
+        if onLongOperation
+            strategy.close("Buy", comment="Closed by trade window")
+        else if onShortOperation
+            strategy.close("Sell", comment="Closed by trade window")
+    
+
