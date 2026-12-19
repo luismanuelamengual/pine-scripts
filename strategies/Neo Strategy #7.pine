@@ -1,5 +1,5 @@
-//@version=5
-strategy(title="Neo Strategy (1 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+//@version=6
+strategy(title="Neo Strategy (1 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005, margin_long=0, margin_short=0)
 
 //SuperTrend
 stPeriod = input(10, "Length", group="SuperTrend Settings")
@@ -54,7 +54,10 @@ wasOverBought = not overBought and overBought[1]
 onBuySignal = wasOverSold and close < bbBasis
 onSellSignal = wasOverBought and close > bbBasis
 var int overOperationCounter = 0
-if stAscending != stAscending[1] or ta.cross(high, bbBasis) or ta.cross(low, bbBasis)
+// v6: and/or son perezosos; ta.cross se calcula fuera de la condición para que se evalúe en cada barra
+highCrossBasis = ta.cross(high, bbBasis)
+lowCrossBasis = ta.cross(low, bbBasis)
+if stAscending != stAscending[1] or highCrossBasis or lowCrossBasis
     overOperationCounter := 0 
 if onBuySignal
     overOperationCounter := overOperationCounter - 1

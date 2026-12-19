@@ -1,8 +1,8 @@
 // This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © ZenAndTheArtOfTrading
 // Last Updated: 10th March 2022
-// @version=5
-strategy("FTB Strategy", shorttitle="FTB", overlay=true, calc_on_order_fills=true, initial_capital=10000)
+//@version=6
+strategy("FTB Strategy", shorttitle="FTB", overlay=true, calc_on_order_fills=true, initial_capital=10000, margin_long=0, margin_short=0)
 
 // Risk Settings
 var g_risk      = "Risk Settings"
@@ -49,7 +49,9 @@ rsiValue = ta.rsi(close, rsiLen)
 rsiFilter = not useRsiFilter or rsiValue >= rsiOB
 
 // Check high & close filter
-highFilter = not useHighFilter or high == ta.highest(high, highLookback)
+// v6: and/or son perezosos; ta.highest se calcula fuera de la condición
+highestHigh = ta.highest(high, highLookback)
+highFilter = not useHighFilter or high == highestHigh
 closeFilter = not useCloseFilter or close[1] > open[1]
 
 // InSession() determines if a price bar falls inside the specified session (and day)
@@ -87,7 +89,9 @@ if star and barstate.isconfirmed
     t_entry := close
     takenTradeAlready := true
     positionSize = math.floor((strategy.equity * (riskPerTrade/100)) / (t_stop - close))
-    strategy.entry(id="Short", direction=strategy.short, qty=positionSize, when=strategy.position_size == 0)
+    // v6: se eliminó el parámetro 'when'; la condición pasa a un if
+    if strategy.position_size == 0
+        strategy.entry(id="Short", direction=strategy.short, qty=positionSize)
     alertString = pc_entry_alert("sell", t_stop, t_target)	
     alert(alertString, alert.freq_once_per_bar_close)
 
@@ -96,7 +100,8 @@ if pc_limit and low <= t_target and strategy.position_size == 0	and takenTradeAl
     alert(pc_id + ",cancelshort," + symbol, alert.freq_once_per_bar_close)
 
 // If we have exited the FTB session then reset our takenTradeAlready flag for the next session
-if not inSession(timezone) and inSession(timezone)[1]
+isInSession = inSession(timezone)
+if not isInSession and isInSession[1]
     takenTradeAlready := false
 
 // Draw stops & targets
@@ -108,14 +113,23 @@ plotshape(star ? 1 : na, style=shape.triangledown, color=color.red)
 bgcolor(color=inSession(timezone) ? color.new(color.red,80) : na, title="Session")
 
 // Exit trade whenever our stop or target is hit
-strategy.exit(id="Short Exit", from_entry="Short", limit=t_target, stop=t_stop, when=strategy.position_size != 0)
+if strategy.position_size != 0
+    strategy.exit(id="Short Exit", from_entry="Short", limit=t_target, stop=t_stop)
 
 // =============================================================================
 // START BACKTEST CODE
 // =============================================================================
 
-// Import Zen library
-import ZenAndTheArtOfTrading/ZenLibrary/5 as zen
+// v6: la librería ZenAndTheArtOfTrading/ZenLibrary/5 es v5 y no se puede importar desde v6.
+// Se reemplaza por copias locales de toWhole() y truncate() (misma lógica que en Hammers & Stars del mismo autor).
+zenAtr = ta.atr(14)
+zenToWhole(number) =>
+    result = zenAtr < 1.0 ? (number / syminfo.mintick) / (10 / syminfo.pointvalue) : number
+    result := zenAtr >= 1.0 and zenAtr < 100.0 and syminfo.currency == "JPY" ? result * 100 : result
+    result
+zenTruncate(number, decimals = 2) =>
+    factor = math.pow(10, decimals)
+    int(number * factor) / factor
 
 // Declare balance tracking variables (for backtester simulation)
 var balance = startBalance
@@ -128,7 +142,7 @@ var totalPips = 0.0
 wonTrade = strategy.wintrades != strategy.wintrades[1]
 if wonTrade
     balance += riskPerTrade / 100 * balance * rr
-    totalPips += zen.toWhole(math.abs(t_entry - t_target))
+    totalPips += zenToWhole(math.abs(t_entry - t_target))
     if balance > maxBalance
         maxBalance := balance
 
@@ -136,7 +150,7 @@ if wonTrade
 lostTrade = strategy.losstrades != strategy.losstrades[1]
 if lostTrade
     balance -= riskPerTrade / 100 * balance
-    totalPips -= zen.toWhole(math.abs(t_stop - t_entry))
+    totalPips -= zenToWhole(math.abs(t_stop - t_entry))
     // Update drawdown
     drawdown := balance / maxBalance - 1
     if drawdown < maxDrawdown
@@ -161,18 +175,18 @@ f_fillCell(_table, _column, _row, _title, _value, _bgcolor, _txtcolor) =>
     table.cell(_table, _column, _row, _cellText, bgcolor=_bgcolor, text_color=_txtcolor)
 
 // Draw stats table
-var bgcolor = color.black
+var tableBgColor = color.black
 if barstate.islastconfirmedhistory
     if drawTester
         dollarReturn = balance - startBalance
-        f_fillCell(testTable, 0, 0, "Total Trades:", str.tostring(strategy.closedtrades) + " [*" + str.tostring(questionableTrades) + "]", bgcolor, color.white)
-        f_fillCell(testTable, 0, 1, "Win Rate:", str.tostring(zen.truncate(strategy.wintrades / strategy.closedtrades * 100)) + "%", bgcolor, color.white)
-        f_fillCell(testTable, 1, 0, "Starting:", "$" + str.tostring(startBalance), bgcolor, color.white)
-        f_fillCell(testTable, 1, 1, "Ending:", "$" + str.tostring(zen.truncate(balance)), bgcolor, color.white)
-        f_fillCell(testTable, 2, 0, "Return:", "$" + str.tostring(zen.truncate(dollarReturn)), bgcolor, dollarReturn > 0 ? color.green : color.red)
-        f_fillCell(testTable, 2, 1, "Pips:", (totalPips > 0 ? "+" : "") + str.tostring(zen.truncate(totalPips)), bgcolor, color.white)
-        f_fillCell(testTable, 3, 0, "Return:", (dollarReturn > 0 ? "+" : "") + str.tostring(zen.truncate(dollarReturn / startBalance * 100)) + "%", dollarReturn > 0 ? color.green : color.red, color.white)
-        f_fillCell(testTable, 3, 1, "Max DD:", str.tostring(zen.truncate(maxDrawdown * 100)) + "%", color.red, color.white)
+        f_fillCell(testTable, 0, 0, "Total Trades:", str.tostring(strategy.closedtrades) + " [*" + str.tostring(questionableTrades) + "]", tableBgColor, color.white)
+        f_fillCell(testTable, 0, 1, "Win Rate:", str.tostring(zenTruncate(strategy.wintrades / strategy.closedtrades * 100)) + "%", tableBgColor, color.white)
+        f_fillCell(testTable, 1, 0, "Starting:", "$" + str.tostring(startBalance), tableBgColor, color.white)
+        f_fillCell(testTable, 1, 1, "Ending:", "$" + str.tostring(zenTruncate(balance)), tableBgColor, color.white)
+        f_fillCell(testTable, 2, 0, "Return:", "$" + str.tostring(zenTruncate(dollarReturn)), tableBgColor, dollarReturn > 0 ? color.green : color.red)
+        f_fillCell(testTable, 2, 1, "Pips:", (totalPips > 0 ? "+" : "") + str.tostring(zenTruncate(totalPips)), tableBgColor, color.white)
+        f_fillCell(testTable, 3, 0, "Return:", (dollarReturn > 0 ? "+" : "") + str.tostring(zenTruncate(dollarReturn / startBalance * 100)) + "%", dollarReturn > 0 ? color.green : color.red, color.white)
+        f_fillCell(testTable, 3, 1, "Max DD:", str.tostring(zenTruncate(maxDrawdown * 100)) + "%", color.red, color.white)
 
 // =============================================================================
 // END BACKTEST CODE

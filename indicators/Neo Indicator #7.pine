@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 indicator(title="Neo Indicator (5 min, Candles)")
 
 //Time Window

@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 bbLength = input.int(20, minval=1)
 bbStdDev = input.float(2.0, minval=0.001, maxval=50, title="StdDev")
 bbBasis = ta.sma(close, bbLength)

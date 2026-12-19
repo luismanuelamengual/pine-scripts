@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 profitPips = input.int(10, "Profit Pips", group="General Settings")
 getPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)
 priceDifferential = ta.rma(ta.tr(true), 20) * 1.5

@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //Candlebar Patterns
 var cpFeatureName = "Candlebar Patterns"
 cpGetPipSize() => syminfo.mintick * (syminfo.type == "forex" ? 10 : 1)

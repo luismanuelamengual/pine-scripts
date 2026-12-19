@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 // Tips
 var ttBorderColor = color.white
 var ttHeaderColor = color.blue

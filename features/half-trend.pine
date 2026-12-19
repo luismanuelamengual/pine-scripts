@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 amplitude = input.int(title="Amplitude", defval=2)
 channelDeviation = input.float(title="Channel Deviation", defval=2)
 var int trend = 0

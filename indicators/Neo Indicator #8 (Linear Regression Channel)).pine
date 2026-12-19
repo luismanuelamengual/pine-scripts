@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 indicator(title="Neo Indicator (5 min, Candles)")
 
 //Time Window
@@ -19,7 +19,7 @@ extendit = input.bool(true, title = "Extend Lines")
 brokencol = input.color(color.blue, title = "", inline = "brk")
 upcol = input.color(color.lime, title = "Up/Down Trend Colors", inline = "trcols")
 dncol = input.color(color.red, title = "", inline = "trcols")
-widt = input.int(2, title = "Line Width")
+widt = input.int(2, title = "Line Width", minval = 1)  // v6: linewidth debe ser >= 1
 var fibo_ratios = array.new_float(0)
 var colors = array.new_color(2)
 if barstate.isfirst
@@ -50,7 +50,7 @@ var fibolines = array.new_line(4)
 for x = 0 to 2
     line.delete(array.get(reglines, x))
     array.set(reglines, x, line.new(x1 = bar_index - (len - 1), y1 = y1_ + dev * devlen * (x - 1), x2 = bar_index, y2 = y2_ + dev * devlen * (x - 1), color = array.get(colors, math.round(math.max(math.sign(slope), 0))), style =  x % 2 == 1 ? line.style_solid : line.style_dashed, width = widt, extend = extendit ? extend.right : extend.none))
-var label sidelab = label.new(x = bar_index - (len - 1), y = y1_, text = "S",  size = size.large)
+var label sidelab = label.new(x = bar_index - (len - 1), y = y1_, text = "S",  size = size.large, textcolor = color.black)  // v6: el color de texto por defecto pasó de negro a blanco
 txt = slope > 0 ? slope > slope[1] ? "⇑" : "⇗" : slope < 0 ? slope < slope[1] ? "⇓" : "⇘" : "⇒"
 stl = slope > 0 ? slope > slope[1] ? label.style_label_up : label.style_label_upper_right : slope < 0 ? slope < slope[1] ? label.style_label_down :  label.style_label_lower_right : label.style_label_right
 label.set_style(sidelab, stl)

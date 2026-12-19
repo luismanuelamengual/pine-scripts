@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 onOperation = strategy.position_size != 0
 onLongOperation = strategy.position_size > 0 
 onShortOperation = strategy.position_size < 0

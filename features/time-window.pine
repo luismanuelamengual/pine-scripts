@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //Time Window
 twFeatureName="Time Window"
 twEnabled = input.bool(true, "Enabled", group=twFeatureName)

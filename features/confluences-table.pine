@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 // Confluences
 var table ctFeaturesTable = table.new(position.bottom_right, 1, 10, border_width=1, border_color=tableBorderColor, frame_width = 1, frame_color=tableBorderColor)
 var ctSupportResistanceFeature = false

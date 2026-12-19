@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 // Rsi divergencies
 var rdFeatureName = "Rsi divergencies"
 rdEnabled = input.bool(true, "Enabled", group=rdFeatureName)

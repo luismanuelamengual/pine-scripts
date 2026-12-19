@@ -1,5 +1,5 @@
-//@version=5
-strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+//@version=6
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, commission_type=strategy.commission.cash_per_order,commission_value=0.005, margin_long=0, margin_short=0)
 
 // SL & TP (With Pips)
 profitPips = input.int(10, "Profit Pips", group="General Settings")
@@ -60,9 +60,14 @@ onBuyAlert = onTimeWindow and onUpTrend and low < smma2 and low > smma3 and not 
 onSellAlert = onTimeWindow and onDownTrend and high > smma2 and high < smma3 and not rsiOverbought and (rsiOverbought[1] or rsiOverbought[2] or rsiOverbought[3] or rsiOverbought[4] or rsiOverbought[5])
 onBuySignal = onBuyAlert
 onSellSignal = onSellAlert
-if onBuySignal and ta.barssince(onBuySignal[1]) < math.min(ta.barssince(not onUpTrend), coolDownLength)
+// v6: and/or son perezosos; ta.barssince se calcula fuera de la condición para que se evalúe en cada barra
+barsSincePrevBuySignal = ta.barssince(onBuySignal[1])
+barsSinceNotUpTrend = ta.barssince(not onUpTrend)
+barsSincePrevSellSignal = ta.barssince(onSellSignal[1])
+barsSinceNotDownTrend = ta.barssince(not onDownTrend)
+if onBuySignal and barsSincePrevBuySignal < math.min(barsSinceNotUpTrend, coolDownLength)
     onBuySignal := false
-if onSellSignal and ta.barssince(onSellSignal[1]) < math.min(ta.barssince(not onDownTrend), coolDownLength)
+if onSellSignal and barsSincePrevSellSignal < math.min(barsSinceNotDownTrend, coolDownLength)
     onSellSignal := false
 plotshape(onBuySignal ? low : na, title="Buy Label", text="Buy", location=location.belowbar, style=shape.labelup, size=size.tiny, color=color.green, textcolor=color.white)
 plotshape(onSellSignal ? high : na, title="Sell Label", text="Sell", location=location.abovebar, style=shape.labeldown, size=size.tiny, color=color.red, textcolor=color.white)

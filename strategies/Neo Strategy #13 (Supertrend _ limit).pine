@@ -1,5 +1,5 @@
-//@version=5
-strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true)
+//@version=6
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=true, margin_long=0, margin_short=0)
 
 //Time Window
 fromHour = input.int(11, "From Hour", group="General Settings")

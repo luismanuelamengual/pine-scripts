@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //Multi Ema Channel
 mecFeatureName = "Multi Ema Channel"
 mecEnabled = input.bool(true, "Enabled", group=mecFeatureName)

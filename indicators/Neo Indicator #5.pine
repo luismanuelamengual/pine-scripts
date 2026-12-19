@@ -1,4 +1,4 @@
-//@version=5
+//@version=6
 indicator(title="Neo Indicator")
 
 //Time Window
@@ -74,7 +74,7 @@ operationoperationTakeProfitPriceLine = plot(operationTakeProfitPrice, display=d
 fill(operationPriceLine, operationoperationTakeProfitPriceLine, color.new(color.green, 90), fillgaps=false)
 fill(operationPriceLine, operationoperationStopLossPriceLine, color.new(color.red, 90), fillgaps=false)
 
-if (operationPrice)
+if not na(operationPrice) and operationPrice != 0  // v6: un float ya no se convierte solo a bool
     if not na(operationBuyStopPrice)
         if low < operationStopLossPrice
             operationsLossCount := operationsLossCount + 1

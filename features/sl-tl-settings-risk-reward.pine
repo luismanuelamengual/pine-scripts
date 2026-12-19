@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 riskRewardFactor = input.float(1.5, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
 priceDifferential = ta.rma(ta.tr(true), 20) * 1.5
 shortStopLoss = high + priceDifferential

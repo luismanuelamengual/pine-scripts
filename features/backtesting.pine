@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //Backtesting
 operationRiskRewardFactor = input.float(1.0, "Risk/Reward Factor", step = 0.1, group="Backtesting Settings")
 operationRiskPercentage = input.int(1, "Risk percentage", step = 1, group="Backtesting Settings")

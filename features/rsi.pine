@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //RSI
 var rsiFeatureName = "RSI"
 rsiLength = input.int(14, minval=1, title="Length", group=rsiFeatureName)

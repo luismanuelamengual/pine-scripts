@@ -1,5 +1,5 @@
-//@version=5
-strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=false, commission_type=strategy.commission.cash_per_order,commission_value=0.005)
+//@version=6
+strategy(title="Neo Strategy (5 min, Candles)", initial_capital=10000, overlay=true, currency=currency.USD, default_qty_type=strategy.percent_of_equity, default_qty_value=100, calc_on_order_fills=false, commission_type=strategy.commission.cash_per_order,commission_value=0.005, margin_long=0, margin_short=0)
 //indicator(title="Neo Strategy (5 min, Candles)")
 
 //Time Window

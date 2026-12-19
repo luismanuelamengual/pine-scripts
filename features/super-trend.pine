@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 //SuperTrend
 var stFeatureName = "SuperTrend"
 stEnabled = input.bool(false, "Enabled", group=stFeatureName)

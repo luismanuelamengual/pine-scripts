@@ -1,3 +1,4 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
 haTicker = ticker.heikinashi(syminfo.tickerid)
 haOpen = request.security(haTicker, timeframe.period, open)
 haClose = request.security(haTicker, timeframe.period, close)

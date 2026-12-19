@@ -1,48 +1,48 @@
+// Pine Script v6 (fragmento: pegar dentro de un script //@version=6)
+prd = input.int(defval = 10, title="Pivot Period", minval = 4, maxval = 30, group = "Settings 🔨", tooltip="Used while calculating Pivot Points, checks left&right bars")
+ppsrc = input.string(defval = 'High/Low', title="Source", options = ['High/Low', 'Close/Open'], group = "Settings 🔨", tooltip="Source for Pivot Points")
+ChannelW = input.int(defval = 5, title = "Maximum Channel Width %", minval = 1, maxval = 8, group = "Settings 🔨", tooltip="Calculated using Highest/Lowest levels in 300 bars")
+minstrength = input.int(defval = 1, title = "Minimum Strength", minval = 1, group = "Settings 🔨", tooltip = "Channel must contain at least 2 Pivot Points")
+maxnumsr = input.int(defval = 6, title = "Maximum Number of S/R", minval = 1, maxval = 10, group = "Settings 🔨", tooltip = "Maximum number of Support/Resistance Channels to Show") - 1
+loopback = input.int(defval = 290, title = "Loopback Period", minval = 100, maxval = 400, group = "Settings 🔨", tooltip="While calculating S/R levels it checks Pivots in Loopback Period")
+res_col = input.color(defval = color.new(color.red, 75), title = "Resistance Color", group = "Colors 🟡🟢🟣")
+sup_col = input.color(defval = color.new(color.lime, 75), title = "Support Color", group = "Colors 🟡🟢🟣")
+inch_col = input.color(defval = color.new(color.gray, 75), title = "Color When Price in Channel", group = "Colors 🟡🟢🟣")
+showpp = input.bool(defval = false, title = "Show Pivot Points", group = "Extras ⏶⏷")
+showsrbroken = input.bool(defval = false, title = "Show Broken Support/Resistance", group = "Extras ⏶⏷")
+showthema1en = input.bool(defval = false, title = "MA 1", inline = "ma1")
+showthema1len = input.int(defval = 50, title = "", inline = "ma1")
+showthema1type = input.string(defval = "SMA", title = "", options = ["SMA", "EMA"], inline = "ma1")
+showthema2en = input.bool(defval = false, title = "MA 2", inline = "ma2")
+showthema2len = input.int(defval = 200, title = "", inline = "ma2")
+showthema2type = input.string(defval = "SMA", title = "", options = ["SMA", "EMA"], inline = "ma2")
 
-prd = input(defval = 10, title="Pivot Period", minval = 4, maxval = 30, group = "Settings 🔨", tooltip="Used while calculating Pivot Points, checks left&right bars")
-ppsrc = input(defval = 'High/Low', title="Source", options = ['High/Low', 'Close/Open'], group = "Settings 🔨", tooltip="Source for Pivot Points")
-ChannelW = input(defval = 5, title = "Maximum Channel Width %", minval = 1, maxval = 8, group = "Settings 🔨", tooltip="Calculated using Highest/Lowest levels in 300 bars")
-minstrength = input(defval = 1, title = "Minimum Strength", minval = 1, group = "Settings 🔨", tooltip = "Channel must contain at least 2 Pivot Points")
-maxnumsr = input(defval = 6, title = "Maximum Number of S/R", minval = 1, maxval = 10, group = "Settings 🔨", tooltip = "Maximum number of Support/Resistance Channels to Show") - 1
-loopback = input(defval = 290, title = "Loopback Period", minval = 100, maxval = 400, group = "Settings 🔨", tooltip="While calculating S/R levels it checks Pivots in Loopback Period")
-res_col = input(defval = color.new(color.red, 75), title = "Resistance Color", group = "Colors 🟡🟢🟣")
-sup_col = input(defval = color.new(color.lime, 75), title = "Support Color", group = "Colors 🟡🟢🟣")
-inch_col = input(defval = color.new(color.gray, 75), title = "Color When Price in Channel", group = "Colors 🟡🟢🟣")
-showpp = input(defval = false, title = "Show Pivot Points", group = "Extras ⏶⏷")
-showsrbroken = input(defval = false, title = "Show Broken Support/Resistance", group = "Extras ⏶⏷")
-showthema1en = input(defval = false, title = "MA 1", inline = "ma1")
-showthema1len = input(defval = 50, title = "", inline = "ma1")
-showthema1type = input(defval = "SMA", title = "", options = ["SMA", "EMA"], inline = "ma1")
-showthema2en = input(defval = false, title = "MA 2", inline = "ma2")
-showthema2len = input(defval = 200, title = "", inline = "ma2")
-showthema2type = input(defval = "SMA", title = "", options = ["SMA", "EMA"], inline = "ma2")
-
-ma1 = showthema1en ? (showthema1type == "SMA" ? sma(close, showthema1len) : ema(close, showthema1len)) : na
-ma2 = showthema2en ? (showthema2type == "SMA" ? sma(close, showthema2len) : ema(close, showthema2len)) : na
+ma1 = showthema1en ? (showthema1type == "SMA" ? ta.sma(close, showthema1len) : ta.ema(close, showthema1len)) : na
+ma2 = showthema2en ? (showthema2type == "SMA" ? ta.sma(close, showthema2len) : ta.ema(close, showthema2len)) : na
 
 plot(ma1, color = not na(ma1) ? color.blue : na)
 plot(ma2, color = not na(ma2) ? color.red : na)
 
 // get Pivot High/low
-float src1 =  ppsrc == 'High/Low' ? high : max(close, open)
-float src2 =  ppsrc == 'High/Low' ? low: min(close, open)
-float ph = pivothigh(src1, prd, prd)
-float pl = pivotlow(src2, prd, prd) 
+float src1 =  ppsrc == 'High/Low' ? high : math.max(close, open)
+float src2 =  ppsrc == 'High/Low' ? low: math.min(close, open)
+float ph = ta.pivothigh(src1, prd, prd)
+float pl = ta.pivotlow(src2, prd, prd) 
 
 // draw Pivot points
-plotshape(ph and showpp, text = "H",  style = shape.labeldown, color = na, textcolor = color.red, location = location.abovebar, offset = -prd)
-plotshape(pl and showpp, text = "L",  style = shape.labelup, color = na, textcolor = color.lime, location = location.belowbar, offset = -prd)
+plotshape(not na(ph) and showpp, text = "H",  style = shape.labeldown, color = na, textcolor = color.red, location = location.abovebar, offset = -prd)
+plotshape(not na(pl) and showpp, text = "L",  style = shape.labelup, color = na, textcolor = color.lime, location = location.belowbar, offset = -prd)
 
 //calculate maximum S/R channel width
-prdhighest =  highest(300)
-prdlowest = lowest(300)
+prdhighest =  ta.highest(300)
+prdlowest = ta.lowest(300)
 cwidth = (prdhighest - prdlowest) * ChannelW / 100
 
 // get/keep Pivot levels
 var pivotvals= array.new_float(0)
 var pivotlocs= array.new_float(0)
-if ph or pl
-    array.unshift(pivotvals, ph ? ph : pl)
+if not na(ph) or not na(pl)  // v6: un float ya no se convierte solo a bool
+    array.unshift(pivotvals, not na(ph) ? ph : pl)
     array.unshift(pivotlocs, bar_index)
     for x = array.size(pivotvals) - 1 to 0
         if bar_index - array.get(pivotlocs, x) > loopback // remove old pivot points
@@ -61,9 +61,9 @@ get_sr_vals(ind)=>
         float wdth = cpp <= hi ? hi - cpp : cpp - lo
         if wdth <= cwidth // fits the max channel width?
             if cpp <= hi
-                lo := min(lo, cpp)
+                lo := math.min(lo, cpp)
             else
-                hi := max(hi, cpp)
+                hi := math.max(hi, cpp)
                 
             numpp := numpp + 20 // each pivot point added as 20
     [hi, lo, numpp] 
@@ -78,7 +78,7 @@ changeit(x, y)=>
     array.set(suportresistance, y * 2 + 1, array.get(suportresistance, x * 2 + 1))
     array.set(suportresistance, x * 2 + 1, tmp)
     
-if ph or pl
+if not na(ph) or not na(pl)  // v6: un float ya no se convierte solo a bool
     supres = array.new_float(0)  // number of pivot, strength, min/max levels
     stren = array.new_float(10, 0)
     // get levels and strengs
@@ -153,7 +153,7 @@ get_color(ind)=>
     ret
 
 var srchannels = array.new_box(10)
-for x = 0 to min(9, maxnumsr)
+for x = 0 to math.min(9, maxnumsr)
     box.delete(array.get(srchannels, x))
     srcol = get_color(x * 2)
     if not na(srcol)
@@ -169,13 +169,13 @@ supportbroken = false
 
 // check if it's not in a channel
 not_in_a_channel = true
-for x = 0 to min(9, maxnumsr)
+for x = 0 to math.min(9, maxnumsr)
     if close <= array.get(suportresistance, x * 2) and close >= array.get(suportresistance, x * 2 + 1) 
         not_in_a_channel := false
 
 // if price is not in a channel then check broken ones
 if not_in_a_channel
-    for x = 0 to min(9, maxnumsr)
+    for x = 0 to math.min(9, maxnumsr)
         if close[1] <= array.get(suportresistance, x * 2) and close > array.get(suportresistance, x * 2)
             resistancebroken := true
         if close[1] >= array.get(suportresistance, x * 2 + 1) and close < array.get(suportresistance, x * 2 + 1)
